@@ -1,0 +1,763 @@
+<title>AnoDDAE 復現報告</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap">
+<style>/* Layout: one reading column (≈68ch) with wider figure rows; report, not dashboard. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #12161c;
+  --ink-2: #454c59;
+  --ink-3: #7b8290;
+  --rule: #dde1e8;
+  --grid: #e6e8ee;
+  --axis: #c3c7d0;
+  --series-1: #2a78d6;   /* ours (reproduction) */
+  --series-2: #eb6834;   /* paper-reported / bug */
+  --series-3: #1baf7a;   /* reference / fix / ensemble */
+  --bar-neutral: #c4cad5;
+  --bar-strong: #6f7786;
+  --band: rgba(235, 104, 52, 0.08);
+  --good: #0c8a0c;
+  --bad: #c43232;
+  --chip-bg: #eef1f6;
+  --code-bg: #eef1f6;
+  --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #161a20; --ink: #edf0f4; --ink-2: #c2c8d2; --ink-3: #8b93a1;
+    --rule: #2a3039; --grid: #242a33; --axis: #3a414c;
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+    --bar-neutral: #434b58; --bar-strong: #9aa3b2; --band: rgba(217, 89, 38, 0.14);
+    --good: #2fbf2f; --bad: #e66767; --chip-bg: #222831; --code-bg: #1e232b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #161a20; --ink: #edf0f4; --ink-2: #c2c8d2; --ink-3: #8b93a1;
+  --rule: #2a3039; --grid: #242a33; --axis: #3a414c;
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+  --bar-neutral: #434b58; --bar-strong: #9aa3b2; --band: rgba(217, 89, 38, 0.14);
+  --good: #2fbf2f; --bad: #e66767; --chip-bg: #222831; --code-bg: #1e232b;
+  color-scheme: dark;
+}
+html { background: var(--bg); }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.75;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+.col { max-width: 68ch; }
+header.hero { padding-block: 48px 8px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--rule); padding-bottom: 28px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 44px); line-height: 1.2; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.3; margin: 0; text-wrap: balance; }
+h3 { font-size: 17px; margin: 0; font-weight: 700; }
+p { margin: 0; }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 68ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--font-mono); font-size: 12px; background: var(--chip-bg); color: var(--ink-2); border-radius: 999px; padding: 2px 10px; }
+section { display: flex; flex-direction: column; gap: 16px; }
+section > .sec-head { display: flex; flex-direction: column; gap: 6px; }
+.secno { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); letter-spacing: 0.06em; }
+a { color: var(--series-1); }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .k { font-size: 13px; color: var(--ink-2); }
+.tile .v { font-family: var(--font-mono); font-size: 26px; font-weight: 600; line-height: 1.2; }
+.tile .s { font-size: 12.5px; color: var(--ink-3); }
+.figrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.figrow.single { grid-template-columns: minmax(0, 720px); }
+.legend i.sw.dash { height: 0; width: 14px; border-radius: 0; }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+figcaption { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.ours td { background: color-mix(in srgb, var(--series-1) 8%, transparent); }
+tr.paper td { color: var(--ink-2); }
+tr:last-child td { border-bottom: 0; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.sev { font-family: var(--font-mono); font-size: 12px; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.sev.hi { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+.sev.mid { background: color-mix(in srgb, var(--series-2) 16%, transparent); color: var(--series-2); }
+.sev.lo { background: var(--chip-bg); color: var(--ink-2); }
+.callout { border-left: 3px solid var(--series-2); padding: 4px 0 4px 14px; color: var(--ink); max-width: 68ch; }
+ul.tight { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+ol.tight { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+.muted { color: var(--ink-3); }
+/* SVG chart chrome */
+svg.viz { display: block; height: auto; overflow: visible; font-family: var(--font-body); }
+svg.viz .grid { stroke: var(--grid); stroke-width: 1; }
+svg.viz .axis { stroke: var(--axis); stroke-width: 1; }
+svg.viz .tick { fill: var(--ink-3); font-size: 11px; font-family: var(--font-mono); }
+svg.viz .alabel { fill: var(--ink-2); font-size: 12px; }
+svg.viz .ctitle { fill: var(--ink); font-size: 13px; font-weight: 600; }
+svg.viz .rlabel { fill: var(--ink-2); font-size: 11.5px; }
+svg.viz .rlabel.strong, svg.viz .vlabel.strong { fill: var(--ink); font-weight: 700; }
+svg.viz .vlabel { fill: var(--ink-2); font-size: 11px; font-family: var(--font-mono); }
+svg.viz .dlabel { font-size: 11.5px; }
+svg.viz .ref { stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg.viz .reflabel { fill: var(--ink-2); font-size: 11px; }
+svg.viz .band { fill: var(--band); }
+svg.viz .bandlabel { fill: var(--series-2); font-size: 11px; }
+svg.viz .diag { stroke: var(--axis); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg.viz .hair { stroke: var(--ink-3); stroke-width: 1; }
+svg.viz .err { stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; }
+svg.viz .sdot, svg.viz .dot { stroke: var(--surface); stroke-width: 2; }
+svg.viz g.mark:focus { outline: none; }
+svg.viz g.mark:focus .rlabel, svg.viz g.mark:hover .rlabel { fill: var(--ink); }
+svg.viz circle:focus { outline: 2px solid var(--series-1); }
+.viz-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; max-width: 260px; }
+.viz-tip .muted { color: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) { .tile, figure { transition: border-color .15s; } figure:hover { border-color: var(--axis); } }
+@media (max-width: 560px) { body { font-size: 15px; } .tile .v { font-size: 22px; } th, td { padding: 6px 8px; } }
+.ctitle-h { font-size: 13px; font-weight: 600; color: var(--ink); }
+</style>
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Reproduction study · KDD 2025 · arXiv:2508.00758</div>
+  <h1>AnoDDAE 復現報告</h1>
+  <p class="lede">對 Sattarov、Schreyer、Borth〈Diffusion-Scheduled Denoising Autoencoders for Anomaly Detection in Tabular Data〉與官方程式碼 <code>sattarov/AnoDDAE</code> 的完整復現、程式稽核與改進實驗。</p>
+  <div class="meta">
+    <span class="chip">ADBench 57 個資料集（121 個檔案）</span>
+    <span class="chip">半監督 + 無監督</span>
+    <span class="chip">DTE 評估流程（已逐值驗證）</span>
+    <span class="chip">CPU 4 核，PyTorch 2.15</span>
+    <span class="chip" data-k="meta.date"></span>
+  </div>
+</header>
+
+<section id="tldr">
+  <div class="sec-head"><span class="secno">結論</span><h2>先說結果</h2></div>
+  <div class="tiles">
+    <div class="tile"><span class="k">半監督 DDAE 平均 AP（57 資料集）</span><span class="v"><span data-k="summary.table1.DDAE.semi_PR" data-f="2"></span></span><span class="s">論文 61.36 ± 2.23；本復現 <span data-k="summary.table1.DDAE.semi_seeds" data-f="0"></span> 個 seed</span></div>
+    <div class="tile"><span class="k">無監督 DDAE 平均 AP</span><span class="v"><span data-k="summary.table1.DDAE.unsup_PR" data-f="2"></span></span><span class="s">論文 32.77 ± 0.69；本復現 <span data-k="summary.table1.DDAE.unsup_seeds" data-f="0"></span> 個 seed</span></div>
+    <div class="tile"><span class="k">零訓練「到均值距離」無監督 AP</span><span class="v"><span data-k="centroid_all.unsup_ap.mean" data-f="2"></span></span><span class="s">score(x) = ‖x − μ‖²，不需任何模型</span></div>
+    <div class="tile"><span class="k">官方 cosine 排程的 ᾱₜ</span><span class="v">≡ 0</span><span class="s">β₀ = 1，所有步驟的輸入都是純雜訊</span></div>
+  </div>
+  <ol class="tight">
+<li><b>數字大致重現。</b>
+  <ul class="tight">
+    <li>無監督 DDAE 的平均 AP <span class="mono" data-k="summary.table1.DDAE.unsup_PR" data-f="2"></span>，論文 32.77，幾乎完全一致。</li>
+    <li>半監督為 <span class="mono" data-k="summary.table1.DDAE.semi_PR" data-f="2"></span>，論文 61.36，低約 2 點，在論文的 ± 範圍內。</li>
+    <li>在 26 個基線中，半監督仍排第 1；無監督為 AP 第 3、ROC 第 2，與論文描述相符。</li>
+  </ul></li>
+<li><b>無監督的 DDAE 幾乎等於一行公式。</b>零訓練的 ‖x − μ‖² 得到 <span class="mono" data-k="centroid_all.unsup_ap.mean" data-f="2"></span> AP，高於所有擴散式基線。DDAE 分數與它的逐樣本 Spearman 相關平均 <span class="mono" data-k="corr.unsup_centroid" data-f="2"></span>。原因是 T=1000 時約三分之一的步驟輸入已是純雜訊，那些步驟的誤差就是到均值的距離。</li>
+<li><b>半監督的領先主要來自評估流程的洩漏。</b>DTE 流程把小資料集有放回抽樣到 1000 筆，導致 91–100% 的測試正常樣本在訓練集中有完全相同的副本。DDAE 對 DTE-NP 的領先約 72% 來自這 13 個資料集；排除後與 kNN、DTE-NP 差距不顯著（p ≈ 0.35–0.45）。</li>
+<li><b>官方 cosine 排程有 bug。</b>ᾱₜ 恆為 0，模型只看得到雜訊，分數退化為到均值距離（半監督 <span class="mono" data-k="summary.schedulers_lite.semi.cosine-official.official_ap.mean" data-f="1"></span> vs <span class="mono" data-k="summary.schedulers_lite.semi.linear.centroid_ap.mean" data-f="1"></span>；無監督 <span class="mono" data-k="summary.schedulers_lite.unsup.cosine-official.official_ap.mean" data-f="1"></span> vs <span class="mono" data-k="summary.schedulers_lite.unsup.linear.centroid_ap.mean" data-f="1"></span>）。論文 Fig. 7「cosine 適合無監督」的結論來自這個 bug。</li>
+<li><b>DDAE-C 不在官方 repo 中。</b>依論文 Eq. 7–8 重新實作後，無監督與論文一致（<span class="mono" data-k="ablate.ddaec.unsup_ap" data-f="2"></span> vs 31.97）。半監督則隨對比權重 α 單調變差（α = 0.5 時 <span class="mono" data-k="ablate.ddaec.semi_ap" data-f="2"></span>，論文 59.48），論文的數字需要未公開的細節才能達到。</li>
+<li><b>最有效的改進是污染穩健訓練。</b>每 10 個 epoch 剔除分數最高的 10% 訓練列：無監督 T=50 的 AP 提升 <span class="mono" data-k="trim.T50_official_ap_gain" data-f="1"></span> 點（輕量協定），追平 T=1000。完整協定上 T=50 + 剪除為 <span class="mono" data-k="trim_full.ap" data-f="2"></span>，T=1000 原版為 <span class="mono" data-k="trim_full.base" data-f="2"></span>。這樣兩種情境都能用 T=50，只差一個開關；但在乾淨的半監督資料上開啟會變差（−7.3）。無監督下仍沒有方法顯著勝過零訓練的到均值距離。</li>
+</ol>
+</section>
+
+<section id="setup">
+  <div class="sec-head"><span class="secno">01</span><h2>復現設定與驗證</h2></div>
+  <p class="col">論文說它沿用 Livernoche 等人（DTE, ICLR 2024）的評估流程，且 Table 1 的所有基線數字都直接取自 DTE。因此我先把 DTE 公開程式碼的資料流程逐行重寫，再用一個沒有隨機性的方法（kNN, k=5）檢查是否能得到 DTE 附錄公布的逐資料集數字。</p>
+  <ul class="tight">
+    <li><b>半監督流程逐值吻合。</b>57 個資料集中，所有不含隨機抽樣的資料集與 DTE 公布值到小數第二位相同；5 個 seed 平均 ROC-AUC <span class="mono" data-k="knn_validation.semi.ours_roc" data-f="2"></span> vs DTE <span class="mono" data-k="knn_validation.semi.dte_roc" data-f="2"></span>，AP <span class="mono" data-k="knn_validation.semi.ours_ap" data-f="2"></span> vs <span class="mono" data-k="knn_validation.semi.dte_ap" data-f="2"></span>。這也確認了 CIFAR10、MNIST-C 等 CV/NLP 資料集在 DTE 中是「整個家族所有檔案的平均」（例如 CIFAR10 = CIFAR10_0…9 的平均），57 個資料集實際對應 121 個檔案。</li>
+    <li><b>無監督流程無法重現 DTE 公布的基線。</b>照 DTE 公開程式碼（小資料集重抽樣 + bootstrap）得到的 kNN 為 ROC <span class="mono" data-k="knn_validation.unsup.ours_roc" data-f="2"></span> / AP <span class="mono" data-k="knn_validation.unsup.ours_ap" data-f="2"></span>，公布值為 <span class="mono" data-k="knn_validation.unsup.dte_roc" data-f="2"></span> / <span class="mono" data-k="knn_validation.unsup.dte_ap" data-f="2"></span>。差距集中在含大量重複列的資料集。拿掉小資料集重抽樣後明顯接近，所以無監督實驗採用這個版本（<code>dte2</code>）。論文的無監督比較因此建立在無法完全驗證的基線上。</li>
+    <li><b>重新實作 = 官方實作。</b>網路結構、初始化順序、五種噪聲排程的 ᾱₜ 與官方程式逐數值相同（已用斷言檢查）。在 README 的範例（InternetAds、半監督、T=50）上以同資料同 seed 各跑 <span data-k="official_check.n" data-f="0"></span> 次：官方 AP <span class="mono" data-k="official_check.off_ap.0" data-f="2"></span> ± <span class="mono" data-k="official_check.off_ap.1" data-f="2"></span>，重新實作 <span class="mono" data-k="official_check.re_ap.0" data-f="2"></span> ± <span class="mono" data-k="official_check.re_ap.1" data-f="2"></span>；ROC <span class="mono" data-k="official_check.off_roc.0" data-f="2"></span> vs <span class="mono" data-k="official_check.re_roc.0" data-f="2"></span>。</li>
+    <li><b>超參數。</b>沿用官方 <code>config.yaml</code> 與論文：MLP [512, 512]、LeakyReLU、4 維 sinusoidal 時間嵌入、Adam 1e-3、100 epochs、batch = 最接近 |X|/10 的 2 的冪次、β 從 1e-4 線性增加到 0.02。半監督用 T=50、無監督用 T=1000（論文 Fig. 5 的最佳值，也與 Table 1 數字吻合）。異常分數主結果採官方程式碼的 Σₜ‖x₀−x̂₀‖，同時記錄論文 Eq. 6 的平方版本。</li>
+    <li><b>近似。</b>T=1000 的評分在 100 個等距步驟上計算（再乘以 999/100），用同一批模型比較全 999 步的結果見第 5 節。</li>
+  </ul>
+</section>
+
+<section id="main">
+  <div class="sec-head"><span class="secno">02</span><h2>主結果：論文 Table 1 對照</h2></div>
+  <p class="col">半監督設定（只用正常樣本訓練）是論文的主要賣點。本復現在 57 個資料集、5 個 seed 上得到 DDAE 平均 AP <b><span data-k="summary.table1.DDAE.semi_PR" data-f="2"></span></b>、ROC <b><span data-k="summary.table1.DDAE.semi_ROC" data-f="2"></span></b>，論文為 61.36 / 83.17：AP 低約 2 點，ROC 低約 0.8 點，都在論文自己報告的 ± 範圍內。在同一批 57 個資料集上，它仍是 26 個 DTE 基線中平均 AP 與平均排名都最好的方法，「半監督表格異常偵測的新 SOTA」這個質性結論成立，只是領先幅度比論文小：本復現領先第二名 DTE-NP 約 2.3 點 AP，論文中是 4.2 點。</p>
+<p class="col">表中「±」採用與論文相同的定義：每個資料集在不同 seed 間的標準差，再對 57 個資料集取平均。我用 DTE 附錄的逐資料集標準差驗證過，這個定義能精確得到論文 Table 1 所有基線的 ± 值（例如 DTE-NP 半監督 57.13 ± 2.67）。</p>
+  <div class="tablewrap"><table><thead><tr><th>方法</th><th>來源</th><th class="num">無監督 AP</th><th class="num">無監督 ROC</th><th class="num">半監督 AP</th><th class="num">半監督 ROC</th><th class="num">seeds</th></tr></thead><tbody><tr class="ours"><td>DDAE</td><td>本復現</td><td class="num">33.06<span class="muted"> ± 0.94</span></td><td class="num">73.95<span class="muted"> ± 0.60</span></td><td class="num">59.39<span class="muted"> ± 1.69</span></td><td class="num">82.36<span class="muted"> ± 0.65</span></td><td class="num">3 / 5</td></tr><tr class="paper"><td>DDAE</td><td>論文 Table 1</td><td class="num">32.77<span class="muted"> ± 0.69</span></td><td class="num">74.08<span class="muted"> ± 0.51</span></td><td class="num">61.36<span class="muted"> ± 2.23</span></td><td class="num">83.17<span class="muted"> ± 1.00</span></td><td class="num">5 / 5</td></tr><tr class="ours"><td>DDAE（論文 Eq.6 平方評分）</td><td>本復現</td><td class="num">32.84<span class="muted"> ± 0.74</span></td><td class="num">73.30<span class="muted"> ± 0.53</span></td><td class="num">58.86<span class="muted"> ± 1.59</span></td><td class="num">81.95<span class="muted"> ± 0.66</span></td><td class="num">3 / 5</td></tr><tr class="ours"><td>DDAE-C</td><td>本復現</td><td class="num">32.66</td><td class="num">73.08</td><td class="num">47.99</td><td class="num">76.59</td><td class="num">1 / 1</td></tr><tr class="paper"><td>DDAE-C</td><td>論文 Table 1</td><td class="num">31.97<span class="muted"> ± 0.87</span></td><td class="num">73.72<span class="muted"> ± 0.79</span></td><td class="num">59.48<span class="muted"> ± 2.55</span></td><td class="num">81.54<span class="muted"> ± 1.11</span></td><td class="num">5 / 5</td></tr><tr class="ours"><td>DAE σ=0.1</td><td>本復現</td><td class="num">25.30</td><td class="num">68.75</td><td class="num">57.09</td><td class="num">80.93</td><td class="num">1 / 1</td></tr><tr class="ours"><td>DAE σ=0.5</td><td>本復現</td><td class="num">19.90</td><td class="num">62.97</td><td class="num">58.79</td><td class="num">81.68</td><td class="num">1 / 1</td></tr><tr class="paper"><td>DAE</td><td>論文 Table 1</td><td class="num">19.85<span class="muted"> ± 2.51</span></td><td class="num">63.73<span class="muted"> ± 3.44</span></td><td class="num">59.60<span class="muted"> ± 3.18</span></td><td class="num">81.02<span class="muted"> ± 1.73</span></td><td class="num">5 / 5</td></tr><tr class="ours"><td>到均值距離（零訓練）</td><td>本復現</td><td class="num">32.70<span class="muted"> ± 0.40</span></td><td class="num">71.95<span class="muted"> ± 0.35</span></td><td class="num">47.26<span class="muted"> ± 0.94</span></td><td class="num">74.36<span class="muted"> ± 0.41</span></td><td class="num">3 / 5</td></tr><tr class="ours"><td>kNN k=5（本次重跑）</td><td>本復現</td><td class="num">27.67<span class="muted"> ± 1.21</span></td><td class="num">70.60<span class="muted"> ± 1.18</span></td><td class="num">56.34<span class="muted"> ± 1.09</span></td><td class="num">80.88<span class="muted"> ± 0.35</span></td><td class="num">3 / 5</td></tr><tr class="paper"><td>DTE-NP</td><td>論文（取自 DTE）</td><td class="num">29.47<span class="muted"> ± 1.75</span></td><td class="num">72.15<span class="muted"> ± 1.19</span></td><td class="num">57.13<span class="muted"> ± 2.67</span></td><td class="num">81.49<span class="muted"> ± 1.29</span></td><td class="num">5 / 5</td></tr><tr class="paper"><td>DDPM</td><td>論文（取自 DTE）</td><td class="num">30.09<span class="muted"> ± 2.84</span></td><td class="num">70.01<span class="muted"> ± 2.29</span></td><td class="num">52.41<span class="muted"> ± 2.26</span></td><td class="num">77.92<span class="muted"> ± 1.37</span></td><td class="num">5 / 5</td></tr><tr class="paper"><td>DTE-C</td><td>論文（取自 DTE）</td><td class="num">28.79<span class="muted"> ± 3.28</span></td><td class="num">72.76<span class="muted"> ± 3.15</span></td><td class="num">52.02<span class="muted"> ± 2.77</span></td><td class="num">80.37<span class="muted"> ± 1.43</span></td><td class="num">5 / 5</td></tr></tbody></table></div>
+  <p class="muted" style="font-size:13px">AP 即 ADBench／DTE 所稱的 AUC-PR。± 為每個資料集跨 seed 標準差的 57 資料集平均（與論文 Table 1 相同）；只有 1 個 seed 的列不標 ±。seeds 欄為「無監督 / 半監督」。</p>
+  <div class="figrow">
+    <figure><div id="lb-semi"></div><figcaption>26 個 DTE 基線（灰）取自 DTE 附錄的逐資料集數值，與本復現的 DDAE（藍）、到均值距離（綠）在同樣 57 個資料集上平均。橘色為論文 Table 1 的 DDAE。</figcaption></figure>
+    <figure><div id="lb-unsup"></div><figcaption>同左，無監督設定。DTE 的無監督基線數字無法以其公開程式碼重現（第 01 節），比較時請保留這個不確定性。</figcaption></figure>
+  </div>
+  <p class="col">下表是逐資料集的配對比較（57 對，AP，Wilcoxon signed-rank）。半監督下，DDAE 顯著優於 kNN、DTE-NP、DDPM、DTE-C，與 ICL 的差距不顯著；第 06 節會說明這個優勢主要來自哪些資料集。無監督下，DDAE 只顯著優於 DDPM、LOF、ICL，以及零訓練的到均值距離（僅 +0.36）；與 kNN、DTE-NP、IForest 的差距都不顯著。</p>
+  <div class="tablewrap"><table><thead><tr><th>設定</th><th>對手</th><th class="num">平均差（AP）</th><th class="num">勝 / 負</th><th class="num">Wilcoxon p</th></tr></thead><tbody><tr><td>半監督</td><td>kNN</td><td class="num pos">+3.18</td><td class="num">40 / 17</td><td class="num">0.0122</td></tr><tr><td>半監督</td><td>DTE-NP</td><td class="num pos">+2.26</td><td class="num">38 / 19</td><td class="num">0.028</td></tr><tr><td>半監督</td><td>DDPM</td><td class="num pos">+6.98</td><td class="num">44 / 13</td><td class="num">1.05e-05</td></tr><tr><td>半監督</td><td>DTE-C</td><td class="num pos">+7.37</td><td class="num">43 / 14</td><td class="num">4.51e-05</td></tr><tr><td>半監督</td><td>到均值距離</td><td class="num pos">+12.13</td><td class="num">50 / 6</td><td class="num">2.76e-07</td></tr><tr><td>半監督</td><td>LOF</td><td class="num pos">+7.32</td><td class="num">35 / 22</td><td class="num">0.00168</td></tr><tr><td>半監督</td><td>IForest</td><td class="num pos">+15.58</td><td class="num">48 / 9</td><td class="num">3.59e-08</td></tr><tr><td>半監督</td><td>ICL</td><td class="num pos">+3.71</td><td class="num">29 / 28</td><td class="num">0.197</td></tr><tr><td>無監督</td><td>kNN</td><td class="num pos">+2.29</td><td class="num">26 / 31</td><td class="num">0.864</td></tr><tr><td>無監督</td><td>DTE-NP</td><td class="num pos">+3.59</td><td class="num">29 / 28</td><td class="num">0.342</td></tr><tr><td>無監督</td><td>DDPM</td><td class="num pos">+2.97</td><td class="num">41 / 16</td><td class="num">0.00549</td></tr><tr><td>無監督</td><td>DTE-C</td><td class="num pos">+4.27</td><td class="num">36 / 21</td><td class="num">0.122</td></tr><tr><td>無監督</td><td>到均值距離</td><td class="num pos">+0.36</td><td class="num">39 / 18</td><td class="num">0.0392</td></tr><tr><td>無監督</td><td>LOF</td><td class="num pos">+14.92</td><td class="num">39 / 18</td><td class="num">1.52e-05</td></tr><tr><td>無監督</td><td>IForest</td><td class="num neg">-0.52</td><td class="num">30 / 27</td><td class="num">0.748</td></tr><tr><td>無監督</td><td>ICL</td><td class="num pos">+14.53</td><td class="num">41 / 16</td><td class="num">4.14e-06</td></tr></tbody></table></div>
+</section>
+
+<section id="unsup">
+  <div class="sec-head"><span class="secno">03</span><h2>發現一：無監督的 DDAE 幾乎就是「到均值的距離」</h2></div>
+  <p class="col">無監督設定的復現非常準：DDAE 平均 AP <b><span data-k="summary.table1.DDAE.unsup_PR" data-f="2"></span></b>、ROC <b><span data-k="summary.table1.DDAE.unsup_ROC" data-f="2"></span></b>，論文為 32.77 / 74.08。依平均排名，DDAE 在 AP 排第 3、ROC 排第 2，和論文「PR-AUC 第 4、ROC-AUC 第 2」的說法一致。</p>
+<p class="col">問題在於一個完全不需要訓練的偵測器也做得到：把每個測試點到訓練資料平均值的平方距離 ‖x − μ‖² 當成分數（資料已標準化，這就是向量長度），平均 AP 為 <b><span data-k="summary.variants.unsup.centroid_ap.mean" data-f="2"></span></b>，只比 DDAE 低 0.36 點，並且高於論文引用的所有擴散式基線（DDPM 30.09、DTE-NP 29.47、DTE-C 28.79）。逐樣本來看，DDAE 分數與到均值距離的 Spearman 相關在 57 個資料集上平均為 <b><span data-k="corr.unsup_centroid" data-f="3"></span></b>（最低 <span data-k="corr.unsup_centroid_min" data-f="3"></span>）：兩者幾乎以相同順序排列測試點。</p>
+<p class="col">原因在擴散排程本身。T=1000 的線性排程下，第 <span data-k="pure_noise_from_t" data-f="0"></span> 步之後 ᾱₜ &lt; 0.01，約三分之一的步驟輸入幾乎只剩雜訊。這時 MSE 最小的重建就是訓練均值 E[x₀]，該步的誤差即 ‖x₀ − μ‖²。異常分數是所有步驟的加總，這些項目占了主導。論文 Fig. 6 觀察到「無監督時後段步驟最有用」，論文的解釋是「極端雜訊是一種正則化」；更直接的解釋是：後段步驟計算的就是到均值的距離，而在無監督（訓練資料含異常）的情況下，這個全域距離是很強的基線。</p>
+<p class="callout">論文的無監督結論（DDAE 優於所有深度學習方法、在擴散方法中最好）在數字上成立。但它的優勢幾乎全部可以由一行公式 ‖x − μ‖² 取得，論文沒有報告這個對照。</p>
+  <div class="figrow">
+    <figure><div id="ps-unsup"></div><figcaption>T=1000 線性排程下，只用第 t 步的重建誤差（藍）與累加到第 t 步（綠）的 AP。陰影區 ᾱₜ &lt; 0.01，模型輸入幾乎不含 x₀ 的資訊，最佳重建只能是平均值。對應論文 Fig. 6 上圖。</figcaption></figure>
+    <figure><div id="sc-unsup"></div><figcaption>每個點是一個資料集（seed 平均），虛線為 y = x。點貼近對角線代表 DDAE 與零訓練的到均值距離表現相同。</figcaption></figure>
+  </div>
+</section>
+
+<section id="cosine">
+  <div class="sec-head"><span class="secno">04</span><h2>發現二：官方 cosine 排程讓模型只看得到雜訊</h2></div>
+  <p class="col"><code>cosine_noise_schedule()</code> 依 Nichol &amp; Dhariwal 的公式算出 ᾱₜ（累積訊號比例），卻把它當成 βₜ 回傳。第一個值 ᾱ₀ = 1 變成 β₀ = 1，於是 α₀ = 0，之後所有的 ᾱₜ = ∏αᵢ 都是 0。前向過程 xₜ = √ᾱₜ·x₀ + √(1−ᾱₜ)·ε 退化成 xₜ = ε：無論 t 為何，網路看到的都是純高斯雜訊，最佳解只能輸出訓練均值，異常分數因此等同到均值距離。</p>
+  <div class="figrow single">
+    <figure><div id="ab-chart"></div><figcaption>四種設定的 ᾱₜ，直接由本套件的排程程式計算（與官方程式逐值相同）。官方 cosine（橘）整條為 0；修正後的 cosine（灰）才是論文 Fig. 6 畫出的曲線。</figcaption></figure>
+  </div>
+  <p class="col">實驗驗證（T=100，輕量協定）：半監督設定下，官方 cosine 的平均 AP 為 <b><span data-k="summary.schedulers_lite.semi.cosine-official.official_ap.mean" data-f="2"></span></b>，同一批資料上零訓練的到均值距離為 <span data-k="summary.schedulers_lite.semi.linear.centroid_ap.mean" data-f="2"></span>，兩者幾乎相同。論文 Fig. 7 中 cosine 的半監督數值約為 0.45（PR）／0.73（ROC），與這個「退化成到均值距離」的結果吻合。修正後的 cosine 為 <span data-k="summary.schedulers_lite.semi.cosine-fixed.official_ap.mean" data-f="2"></span>，比官方版高約 7 點，但仍低於 linear：在 T=100 時它的後段 ᾱₜ 已接近 0，對半監督來說雜訊太強。</p>
+<p class="col">因此論文「cosine 在半監督最差、在無監督最好，所以應依訓練情境選排程」的結論，主要是在比較「正常的排程」與「零訓練的到均值距離」，而非比較兩種排程。修正後的 cosine 應重新評估。</p>
+  <div class="figrow">
+    <figure><div id="sch-semi"></div><figcaption>T=100、輕量協定（見第 05 節）下五種排程的平均 AP。橘＝官方 cosine，綠＝修正版。虛線為零訓練的到均值距離。</figcaption></figure>
+    <figure><div id="sch-unsup"></div><figcaption>同左，無監督。</figcaption></figure>
+  </div>
+</section>
+
+<section id="noise">
+  <div class="sec-head"><span class="secno">05</span><h2>擴散步數 T 的影響（論文 Fig. 5）</h2></div>
+  <p class="col">論文 Fig. 5 的結論是：半監督在 T≈50–100 達到峰值後下降，無監督則隨 T 增加而上升直到 500–1000。下圖在輕量協定上重跑同一組 T（1 個 seed，每個 CV/NLP 家族取第一個檔案、每個資料集最多 10,000 筆），只看趨勢。</p>
+<ul class="tight">
+<li><b>半監督：趨勢完全重現。</b>AP 從 T=5 的 <span class="mono" data-k="summary.sweepT_lite.semi.official.ap.5.mean" data-f="1"></span> 升到 T=20 的 <span class="mono" data-k="summary.sweepT_lite.semi.official.ap.20.mean" data-f="1"></span>、T=50 的 <span class="mono" data-k="summary.sweepT_lite.semi.official.ap.50.mean" data-f="1"></span>，之後一路下降到 T=1000 的 <span class="mono" data-k="summary.sweepT_lite.semi.official.ap.1000.mean" data-f="1"></span>。峰值位置和下降幅度都與論文一致。</li>
+<li><b>逐特徵正規化評分讓大 T 不那麼糟。</b>在 T=1000 時它把 AP 拉回 <span class="mono" data-k="summary.sweepT_lite.semi.featnorm.ap.1000.mean" data-f="1"></span>（+3.5），T=300 時 +1.5；在最佳 T 附近則沒有差別。這代表它主要是在修正「高噪聲步驟的誤差量級主導總分」的問題。</li>
+<li><b>無監督：趨勢也重現，但終點就是到均值距離。</b>AP 隨 T 單調上升：T=5 為 <span class="mono" data-k="summary.sweepT_lite.unsup.official.ap.5.mean" data-f="1"></span>、T=100 為 <span class="mono" data-k="summary.sweepT_lite.unsup.official.ap.100.mean" data-f="1"></span>、T=300 為 <span class="mono" data-k="summary.sweepT_lite.unsup.official.ap.300.mean" data-f="1"></span>、T=1000 為 <span class="mono" data-k="summary.sweepT_lite.unsup.official.ap.1000.mean" data-f="1"></span>。同一批資料上零訓練的到均值距離為 <span class="mono" data-k="summary.sweepT_lite.unsup.centroid.ap.5.mean" data-f="1"></span>：增加 T 的效果，就是讓分數越來越接近這條線。</li>
+<li><b>100 步近似可靠。</b>在輕量協定的 57 個資料集上，以同一批 T=1000 模型比較 100 個等距步驟與完整 999 步：平均 AP <span class="mono" data-k="summary.strided_check.ap_strided" data-f="2"></span> vs <span class="mono" data-k="summary.strided_check.ap_full" data-f="2"></span>，逐資料集平均差 <span class="mono" data-k="summary.strided_check.mean_abs_ap_diff" data-f="2"></span>，評分時間減少約 <span class="mono" data-k="summary.strided_check.speedup" data-f="1"></span> 倍。</li>
+</ul>
+  <div class="figrow">
+    <figure><div id="sw-semi"></div><figcaption>半監督，T ∈ {5, …, 1000}，1 個 seed。藍：官方評分；綠：逐特徵正規化評分（第 08 節）。</figcaption></figure>
+    <figure><div id="sw-unsup"></div><figcaption>無監督。虛線為到均值距離。</figcaption></figure>
+  </div>
+  <div class="figrow">
+    <figure><div id="ps-semi"></div><figcaption>半監督 T=50 的逐步驟 AP（對應論文 Fig. 6 下圖）。</figcaption></figure>
+    <figure><div id="sc-semi"></div><figcaption>半監督每個資料集的 AP：DDAE vs kNN，虛線為 y = x。</figcaption></figure>
+  </div>
+</section>
+
+<section id="protocol">
+  <div class="sec-head"><span class="secno">06</span><h2>評估協定本身的影響</h2></div>
+  <p class="col">在半監督設定下，論文的 DDAE 與 DTE 的基線共用同一個資料流程（第 01 節已逐值驗證）。這個流程有兩個會影響個別資料集結果的人為效應；官方 AnoDDAE 程式碼則有第三個。</p>
+<div class="tablewrap"><table><thead><tr><th>效應</th><th>證據</th><th>影響</th></tr></thead><tbody>
+<tr><td><b>1. 重抽樣造成訓練／測試重複列</b>（DTE）<br><span class="muted">少於 1000 列的資料集以「有放回抽樣」補到 1000 列，之後才切分</span></td><td>glass、Hepatitis、wine、WBC、WPBC 有 91–100% 的測試正常樣本與某筆訓練樣本完全相同；測試異常 0%</td><td>能記住訓練點的大模型在這些資料集上近乎滿分</td></tr>
+<tr><td><b>2. 切分沒有打亂</b>（DTE）<br><span class="muted">半監督訓練集固定取檔案順序中前 50% 的正常樣本</span></td><td>線性分類器分辨「前半 vs 後半正常樣本」：letter AUC 0.997、cardio 0.79、vowels 0.71、backdoor 0.67；隨機切分約 0.50</td><td>測試正常樣本的分佈與訓練不同，被當成異常；letter 上所有方法都很差</td></tr>
+<tr><td><b>3. 用含測試異常的全部資料擬合標準化</b>（官方 AnoDDAE）</td><td>backdoor 上零訓練到均值距離的 AP 從 8 變成 62</td><td>只在異常中變動的特徵被除以極小的標準差而放大，等於把測試異常的資訊放進前處理</td></tr>
+</tbody></table></div>
+<p class="col">效應 1 對結論的影響最大。57 個資料集中有 <span data-k="upsampling.n_up" data-f="0"></span> 個經過重抽樣。在這些資料集上 DDAE 平均 AP 為 <span class="mono" data-k="upsampling.ddae_up" data-f="1"></span>，DTE-NP 為 <span class="mono" data-k="upsampling.dtenp_up" data-f="1"></span>、kNN 為 <span class="mono" data-k="upsampling.knn_up" data-f="1"></span>。DDAE 相對 DTE-NP 的整體領先，有約 72% 來自這 <span data-k="upsampling.n_up" data-f="0"></span> 個資料集。在其餘 <span data-k="upsampling.n_other" data-f="0"></span> 個資料集上：</p>
+<ul class="tight">
+<li>DDAE <span class="mono" data-k="upsampling.ddae_other" data-f="2"></span>、DTE-NP <span class="mono" data-k="upsampling.dtenp_other" data-f="2"></span>、kNN <span class="mono" data-k="upsampling.knn_other" data-f="2"></span>。</li>
+<li>差距 +<span data-k="upsampling.d_dtenp" data-f="2"></span>（p = <span data-k="upsampling.p_dtenp" data-f="2"></span>）與 +<span data-k="upsampling.d_knn" data-f="2"></span>（p = <span data-k="upsampling.p_knn" data-f="2"></span>），都不顯著。</li>
+<li>相對 DDPM 仍顯著較好（+<span data-k="upsampling.d_ddpm" data-f="2"></span>，p = <span data-k="upsampling.p_ddpm" data-f="3"></span>）。</li>
+</ul>
+<p class="callout">較精確的說法是：DDAE 穩定優於其他擴散式方法，但在沒有重複列洩漏的資料上，與 kNN／DTE-NP 在統計上打平。論文的「新 SOTA」主要由評估流程的重複列效應撐起。</p>
+<p class="col">反過來用官方程式碼的流程（隨機切分、不重抽樣、Scaler 擬合全部資料），1 個 seed 的平均 AP 為 <span class="mono" data-k="summary.protocol_effect.ddae_semi_ap.repo.mean" data-f="2"></span>，DTE 流程為 <span class="mono" data-k="summary.protocol_effect.ddae_semi_ap.dte.mean" data-f="2"></span>。上述三種效應互相抵銷，57 資料集平均只差約 1.6 點，個別資料集則可差到 ±60 點。因此作者無論用哪一種流程，都不足以解釋本復現與論文之間約 2 點的差距。</p>
+</section>
+
+<section id="ddaec">
+  <div class="sec-head"><span class="secno">07</span><h2>DDAE-C 與 DAE 基線</h2></div>
+  <p class="col">DDAE-C 依論文 Eq. 7–8 與 Alg. 1 實作。論文沒有交代的細節，本復現的選擇如下：</p>
+<ul class="tight">
+<li>潛在表示 z 取最後一個隱藏層線性輸出（512 維，啟用函數之前）。如此 DDAE-C(α=0) 與 DDAE 是同一個網路。</li>
+<li>正樣本對是同一批次中隨機配對的兩筆訓練資料，兩者都以該步的 eₜ 編碼。</li>
+<li>負樣本對是 (x₀, xₜ)。</li>
+<li>δ 為歐氏距離，邊界 m = 1 + t/T。</li>
+<li>總損失為 (1−α)·L_rec + α·L_cont，α = 0.5；Adam 對損失尺度不敏感，這與 Alg. 1 的 L_rec + L_cont 等價。</li>
+</ul>
+<p class="col">DAE 為同一個 MLP、無時間嵌入、固定噪聲 x + σε。論文沒有給 σ，因此跑了 σ = 0.1 與 0.5，測試時輸入乾淨資料。以下皆為完整協定、1 個 seed，DDAE 欄為同 seed 的對照。</p>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th class="num">半監督 AP</th><th class="num">半監督 ROC</th><th class="num">無監督 AP</th><th class="num">無監督 ROC</th><th>論文（半監督／無監督 AP）</th></tr></thead><tbody>
+<tr class="ours"><td>DDAE（seed 0）</td><td class="num" data-k="ablate.ddae.semi_ap" data-f="2"></td><td class="num" data-k="ablate.ddae.semi_roc" data-f="2"></td><td class="num" data-k="ablate.ddae.unsup_ap" data-f="2"></td><td class="num" data-k="ablate.ddae.unsup_roc" data-f="2"></td><td>61.36／32.77</td></tr>
+<tr><td>DDAE-C（α = 0.5）</td><td class="num" data-k="ablate.ddaec.semi_ap" data-f="2"></td><td class="num" data-k="ablate.ddaec.semi_roc" data-f="2"></td><td class="num" data-k="ablate.ddaec.unsup_ap" data-f="2"></td><td class="num" data-k="ablate.ddaec.unsup_roc" data-f="2"></td><td>59.48／31.97</td></tr>
+<tr><td>DAE σ = 0.1</td><td class="num" data-k="ablate.dae01.semi_ap" data-f="2"></td><td class="num" data-k="ablate.dae01.semi_roc" data-f="2"></td><td class="num" data-k="ablate.dae01.unsup_ap" data-f="2"></td><td class="num" data-k="ablate.dae01.unsup_roc" data-f="2"></td><td rowspan="2">59.60／19.85（σ 未說明）</td></tr>
+<tr><td>DAE σ = 0.5</td><td class="num" data-k="ablate.dae05.semi_ap" data-f="2"></td><td class="num" data-k="ablate.dae05.semi_roc" data-f="2"></td><td class="num" data-k="ablate.dae05.unsup_ap" data-f="2"></td><td class="num" data-k="ablate.dae05.unsup_roc" data-f="2"></td></tr>
+</tbody></table></div>
+<p class="col"><b>DAE。</b>σ = 0.5 的 DAE 在無監督得到 <span class="mono" data-k="ablate.dae05.unsup_ap" data-f="2"></span> / <span class="mono" data-k="ablate.dae05.unsup_roc" data-f="2"></span>，與論文的 DAE（19.85 / 63.73）幾乎相同；半監督 <span class="mono" data-k="ablate.dae05.semi_ap" data-f="2"></span> 也接近論文的 59.60。論文的 DAE 很可能用了 σ ≈ 0.5。論文「無監督 DDAE 比 DAE 的 PR-AUC 高 65.1%」因此可以重現（本復現 +64%）。不過同一個 DAE 改用 σ = 0.1 就有 <span class="mono" data-k="ablate.dae01.unsup_ap" data-f="2"></span>，零訓練的到均值距離也有 32.70。這 65% 的提升，可以完全由「DDAE 的分數趨近到均值距離」解釋。半監督時，DDAE 只比最好的 DAE 高 <span class="mono" data-k="ablate.ddae_minus_dae_semi" data-f="2"></span> AP（論文為 1.76）。</p>
+<p class="col"><b>DDAE-C。</b>無監督時 DDAE-C 與 DDAE 幾乎相同（<span class="mono" data-k="ablate.ddaec.unsup_ap" data-f="2"></span> vs <span class="mono" data-k="ablate.ddae.unsup_ap" data-f="2"></span>），與論文的小差距一致。半監督時，α = 0.5 的 DDAE-C 明顯較差（<span class="mono" data-k="ablate.ddaec.semi_ap" data-f="2"></span>，論文 59.48）：對比損失要求「任意兩個正常樣本的潛在表示彼此靠近」，這與重建目標直接衝突，α 太大時潛在空間被壓縮、重建品質下降。以輕量協定掃描 α（半監督 T=50，1 個 seed）：</p>
+<div class="tablewrap"><table><thead><tr><th>設定</th><th class="num">AP</th><th class="num">ROC</th></tr></thead><tbody>
+<tr class="ours"><td>DDAE（α = 0）</td><td class="num" data-k="ddaec_alpha.ddae_ap" data-f="2"></td><td class="num" data-k="ddaec_alpha.ddae_roc" data-f="2"></td></tr>
+<tr><td>DDAE-C α = 0.01</td><td class="num" data-k="ddaec_alpha.a001_ap" data-f="2"></td><td class="num" data-k="ddaec_alpha.a001_roc" data-f="2"></td></tr>
+<tr><td>DDAE-C α = 0.1</td><td class="num" data-k="ddaec_alpha.a01_ap" data-f="2"></td><td class="num" data-k="ddaec_alpha.a01_roc" data-f="2"></td></tr>
+<tr><td>DDAE-C α = 0.5</td><td class="num" data-k="ddaec_alpha.a05_ap" data-f="2"></td><td class="num" data-k="ddaec_alpha.a05_roc" data-f="2"></td></tr>
+</tbody></table></div>
+<p class="col">結果是單調的：權重越大越差，連 α = 0.01 都顯著低於 DDAE（約 −3 AP，p = 0.002）。論文報告的 DDAE-C 只比 DDAE 低 1.9 點；照論文文字描述的實作，只有在極小的 α，或某個未公開的細節（例如把潛在向量正規化到單位球面、不同的正樣本構造）下才可能達到。根本的問題在設計：把「任意兩個正常樣本」當正樣本對並拉近，等於要求編碼器忽略正常樣本之間的差異，而這正是重建所需要的資訊。較合理的方向是只拉近同一筆資料在不同噪聲下的表示，或改用 InfoNCE 一類以實例為單位的對比目標。</p>
+</section>
+
+<section id="improve">
+  <div class="sec-head"><span class="secno">08</span><h2>改進：已驗證的與建議的方向</h2></div>
+  <p class="col">所有改進都和原版在同一份資料、同一個 seed 上成對比較。下表的「輕量」指第 05 節的輕量協定（57 個資料集、1 個 seed），「完整」指主實驗協定。</p>
+<div class="tablewrap"><table><thead><tr><th>改進</th><th>設定</th><th class="num">原版</th><th class="num">改進後</th><th class="num">差</th><th>結論</th></tr></thead><tbody>
+<tr class="ours"><td><b>污染穩健訓練</b>：每 10 epoch 用目前模型為訓練列打分，丟掉分數最高的 10% 再繼續訓練</td><td>無監督 T=50（輕量）</td><td class="num"><span data-k="trim.T50_official_ap_base" data-f="2"></span></td><td class="num"><span data-k="trim.T50_official_ap_trim" data-f="2"></span></td><td class="num pos">+<span data-k="trim.T50_official_ap_gain" data-f="2"></span></td><td>對 T=50 是最大的改進：低噪聲模型不再學會重建異常，ROC 也 +<span data-k="trim.T50_official_roc_gain" data-f="2"></span>。效果是追平 T=1000 與到均值距離，並未超越</td></tr>
+<tr><td>同上，但用在乾淨的訓練資料</td><td>半監督 T=50（輕量）</td><td class="num"><span data-k="trim_semi.base" data-f="2"></span></td><td class="num"><span data-k="trim_semi.trim" data-f="2"></span></td><td class="num neg"><span data-k="trim_semi.gain" data-f="2"></span></td><td>會傷害效能：被剪掉的是較難但正常的樣本。只應在訓練資料可能含異常時開啟</td></tr>
+<tr><td>同上</td><td>無監督 T=1000（輕量）</td><td class="num"><span data-k="trim.T1000_official_ap_base" data-f="2"></span></td><td class="num"><span data-k="trim.T1000_official_ap_trim" data-f="2"></span></td><td class="num pos">+<span data-k="trim.T1000_official_ap_gain" data-f="2"></span></td><td>小幅改善；T=1000 本來就接近到均值距離</td></tr>
+<tr><td>同上（完整協定確認）</td><td>無監督（完整，seed 0）</td><td class="num"><span data-k="trim_full.base" data-f="2"></span><br><span class="muted">T=1000 原版</span></td><td class="num"><span data-k="trim_full.ap" data-f="2"></span><br><span class="muted">T=50 + 剪除</span></td><td class="num"><span data-k="trim_full.gain" data-f="2"></span></td><td><span data-k="trim_full.note"></span></td></tr>
+<tr><td><b>修正 cosine 排程</b></td><td>半監督 T=100（輕量）</td><td class="num"><span data-k="summary.schedulers_lite.semi.cosine-official.official_ap.mean" data-f="2"></span></td><td class="num"><span data-k="summary.schedulers_lite.semi.cosine-fixed.official_ap.mean" data-f="2"></span></td><td class="num pos">+7.0</td><td>修 bug 的必要結果；仍不如 linear</td></tr>
+<tr><td>同上</td><td>無監督 T=100（輕量）</td><td class="num"><span data-k="summary.schedulers_lite.unsup.cosine-official.official_roc.mean" data-f="2"></span><br><span class="muted">ROC</span></td><td class="num"><span data-k="summary.schedulers_lite.unsup.cosine-fixed.official_roc.mean" data-f="2"></span><br><span class="muted">ROC</span></td><td class="num pos">+3.5</td><td>AP 相同，ROC 明顯較好</td></tr>
+<tr><td><b>逐特徵正規化評分</b>：每個特徵、每個步驟的誤差除以訓練資料上的典型誤差</td><td>半監督 T=1000（輕量）</td><td class="num"><span data-k="summary.sweepT_lite.semi.official.ap.1000.mean" data-f="2"></span></td><td class="num"><span data-k="summary.sweepT_lite.semi.featnorm.ap.1000.mean" data-f="2"></span></td><td class="num pos">+3.5</td><td>降低對 T 的敏感度；在最佳 T 下無差別（完整協定 <span data-k="summary.variants.semi.featnorm_ap.mean" data-f="2"></span> vs <span data-k="summary.variants.semi.official_ap.mean" data-f="2"></span>）</td></tr>
+<tr><td>逐步驟正規化評分</td><td>無監督 T=1000（完整）</td><td class="num"><span data-k="summary.variants.unsup.official_roc.mean" data-f="2"></span><br><span class="muted">ROC</span></td><td class="num"><span data-k="summary.variants.unsup.stepnorm_roc.mean" data-f="2"></span><br><span class="muted">ROC</span></td><td class="num pos">+0.8</td><td>AP 不變，ROC 小幅改善，零成本</td></tr>
+<tr><td>5 個 seed 的模型集成</td><td>半監督 T=50（完整）</td><td class="num"><span data-k="summary.seed_ensemble_semi.single" data-f="2"></span></td><td class="num"><span data-k="summary.seed_ensemble_semi.ens" data-f="2"></span></td><td class="num pos">+0.2</td><td>方向一致（<span data-k="summary.seed_ensemble_semi.wins" data-f="0"></span> 勝 <span data-k="summary.seed_ensemble_semi.losses" data-f="0"></span> 負），但 5 倍成本換很小的增益</td></tr>
+<tr><td>多個 T 的排名集成（20 + 50）</td><td>半監督（輕量）</td><td class="num"><span data-k="multiT.semi.20.ap" data-f="2"></span></td><td class="num"><span data-k="multiT.semi.20_50.ap" data-f="2"></span></td><td class="num pos">+0.3</td><td>很小；無監督沒有任何組合勝過 T=1000</td></tr>
+<tr><td>與 kNN 的排名平均集成</td><td>半監督 / 無監督（完整）</td><td class="num"><span data-k="summary.variants.semi.official_ap.mean" data-f="2"></span> / <span data-k="summary.variants.unsup.official_ap.mean" data-f="2"></span></td><td class="num"><span data-k="summary.variants.semi.ens_rank_ap.mean" data-f="2"></span> / <span data-k="summary.variants.unsup.ens_rank_ap.mean" data-f="2"></span></td><td class="num neg">−</td><td>沒有幫助；半監督時兩者分數高度相關（ρ ≈ <span data-k="corr.semi_knn" data-f="2"></span>）</td></tr>
+</tbody></table></div>
+  <div class="figrow">
+    <figure><div id="var-semi"></div><figcaption>同一批已訓練模型，只改評分規則或與 kNN 做排名平均集成，不需重新訓練。</figcaption></figure>
+    <figure><div id="var-unsup"></div><figcaption>無監督。</figcaption></figure>
+  </div>
+  <h3>建議但尚未實驗的方向</h3>
+<ol class="tight">
+<li><b>永遠報告零訓練對照。</b>無監督設定下，‖x − μ‖²、對角或完整 Mahalanobis 距離、PCA 重建誤差應與新方法並列；本復現顯示它們足以解釋 DDAE 的無監督成績。</li>
+<li><b>把分數拆成「局部」與「全域」兩項並明確加權。</b>高噪聲步驟計算的其實是到均值距離（全域），低噪聲步驟計算的是流形上的局部重建誤差。與其靠 T 隱性控制兩者比例，不如直接計算 Mahalanobis 距離加上低噪聲重建誤差，並用一個權重控制，可解釋也省計算。</li>
+<li><b>不要把三分之一的訓練花在純雜訊上。</b>T=1000 線性排程有約 33% 的步驟 ᾱₜ &lt; 0.01，網路只學到輸出均值。可截斷排程（設定 ᾱ 下限）、對 t 做重要性抽樣，或把純雜訊項用封閉形式算出。</li>
+<li><b>以噪聲等級取代整數 t 作為條件。</b>官方的 4 維 sinusoidal 嵌入直接吃 1…T 的整數，頻率為 1 與 0.01 rad/step：前者每 6.3 步就繞一圈，後者在 T=50 時只變化 0.5 rad，條件訊號很弱。這與論文 Fig. 8「嵌入維度 0 與 4 一樣好」一致。改用 log-SNR 或 σₜ 作為輸入，並用 SNR 加權的損失，是擴散模型的標準做法。</li>
+<li><b>無標籤的超參數選擇。</b>論文以測試集結果挑 T、架構與嵌入維度。實務上可固定 T=50，只依「訓練資料是否乾淨」決定是否開啟污染穩健訓練；或以剪除前後的訓練重建誤差差距作為無標籤的選擇準則。</li>
+<li><b>類別特徵用離散擴散。</b>ADBench 的許多欄位是 0/1 或 one-hot，對它們加高斯雜訊沒有良好定義；作者在結論也提到這點。可對離散欄位改用 multinomial diffusion，連續欄位維持高斯。</li>
+<li><b>修正評估與釋出程式。</b>與基線使用同一資料協定與同一指標（AP），釋出 DDAE-C 程式碼，修正 cosine 後重跑 Fig. 7，並報告每個資料集的結果（arXiv 版缺附錄 E）。</li>
+</ol>
+</section>
+
+<section id="audit">
+  <div class="sec-head"><span class="secno">09</span><h2>程式稽核清單</h2></div>
+  <div class="tablewrap"><table><thead><tr><th>嚴重度</th><th>問題</th><th>位置 / 證據</th></tr></thead><tbody>
+<tr><td><span class="sev hi">高</span></td><td>cosine 排程把 ᾱₜ 當成 βₜ 回傳，ᾱₜ ≡ 0，輸入恆為純雜訊（第 04 節）。論文 Fig. 7 的 cosine 結論受此影響。</td><td><code>src/model.py:164-178</code></td></tr>
+<tr><td><span class="sev hi">高</span></td><td>論文第二個貢獻 DDAE-C（Eq. 7–8、Alg. 1）不在 repo 中，無法從官方程式重現 Table 1 的 DDAE-C。</td><td><code>src/model.py</code> 只有 <code>DDAE</code></td></tr>
+<tr><td><span class="sev mid">中</span></td><td>異常分數：程式為 Σₜ‖e‖₂（未平方、t=1…T−1），論文 Eq. 6 為 Σₜ‖e‖²。</td><td><code>src/model.py:324-333</code></td></tr>
+<tr><td><span class="sev mid">中</span></td><td>評估流程與論文宣稱的 DTE 流程不同：Scaler 擬合全部資料（含測試異常）、隨機切分、無監督沒有 bootstrap、無 50k 上限與小資料集重抽樣、CV/NLP 未做家族平均（第 06 節量化其影響）。</td><td><code>run.py:33-36</code>、<code>src/data.py</code></td></tr>
+<tr><td><span class="sev mid">中</span></td><td>T、層數、寬度、嵌入維度以 57 個資料集的測試結果做網格搜尋挑選；DTE 基線用原論文預設值。</td><td>論文 Sec. 4、App. A/B</td></tr>
+<tr><td><span class="sev mid">中</span></td><td><code>time_emb_type: learned</code> 直接拋 ValueError；改成 <code>learnable</code> 後推論時 dtype 錯誤崩潰（已實測）。</td><td><code>src/config.yaml:25</code>、<code>src/model.py:49-51</code></td></tr>
+<tr><td><span class="sev mid">中</span></td><td>論文寫 Glorot 初始化，程式為 PyTorch 預設；論文的「PR-AUC」與 DTE 基線使用的 AP 定義不同（程式列印的是梯形法）。</td><td>App. B；<code>src/utils.py:25-30</code></td></tr>
+<tr><td><span class="sev mid">中</span></td><td>DTE 公布的無監督基線無法以 DTE 公開程式碼重現（kNN 差 6 個 ROC 點）。</td><td><code>scripts/validate_knn.py</code></td></tr>
+<tr><td><span class="sev lo">低</span></td><td>缺 requirements.txt；README 的 config 與 notebook 路徑錯誤；沒有資料下載說明；<code>batch_size</code> 設定未被使用；<code>predict()</code> 未固定雜訊 seed 且大量 DeprecationWarning；<code>fit()</code> 以測試標籤監控。</td><td><code>README.md</code>、<code>src/config.yaml:8</code>、<code>src/model.py:301-333</code></td></tr>
+</tbody></table></div>
+<p class="col">完整清單與修正說明見 <code>AUDIT.md</code>；<code>official_patched/</code> 為修正後可直接執行的官方程式碼（新增 DDAE-C、論文版評分選項、正確的 cosine、Scaler 只擬合訓練集），<code>official_fixes.patch</code> 為對原 repo 的 diff。</p>
+</section>
+
+<section id="deliver">
+  <div class="sec-head"><span class="secno">10</span><h2>交付物與重跑方式</h2></div>
+  <div class="tablewrap"><table><thead><tr><th>路徑</th><th>內容</th></tr></thead><tbody>
+<tr><td><code>anoddae_repro/</code></td><td>復現套件：資料協定（dte / dte2 / repo）、DDAE / DDAE-C / DAE、可續跑的多行程執行器、彙總工具</td></tr>
+<tr><td><code>official_patched/</code>、<code>official_fixes.patch</code></td><td>修正後的官方程式碼與 diff</td></tr>
+<tr><td><code>AUDIT.md</code></td><td>程式 × 論文稽核清單（含行號）</td></tr>
+<tr><td><code>results/*.jsonl</code></td><td>每個（實驗、檔案、設定、seed）一行：AP / ROC / 梯形 PR-AUC、各種評分變體、訓練與評分時間</td></tr>
+<tr><td><code>results/scores/</code></td><td>逐樣本測試分數（npz），可離線做集成或其他分析</td></tr>
+<tr><td><code>results/summary/</code></td><td>Table 1 對照、逐資料集表（含 26 個 DTE 基線）、檢定、掃描結果</td></tr>
+<tr><td><code>reference/</code></td><td>從 DTE 論文附錄解析的 26 基線 × 57 資料集 AP / ROC 表</td></tr>
+<tr><td><code>scripts/queue*.sh</code></td><td>實際執行過的實驗佇列，依序執行即可完整重跑</td></tr>
+</tbody></table></div>
+<p class="col">重跑主實驗：<code>python -m anoddae_repro.runner --exp ddae_semi_T50 --setting semi --seeds 0 1 2 3 4 --protocol dte</code>，接著 <code>python scripts/summarize.py &amp;&amp; python scripts/build_report.py</code>。</p>
+</section>
+
+<section id="limits">
+  <div class="sec-head"><span class="secno">11</span><h2>限制</h2></div>
+  <ul class="tight">
+<li>只有 4 核 CPU、沒有 GPU。為了在合理時間內完成，無監督主實驗用 3 個 seed（論文 5 個），DDAE-C 用 2 個 seed，DAE 用 1 個 seed；T 與排程的掃描使用輕量協定（每個 CV/NLP 家族只取第一個檔案、每個資料集上限 10,000 筆、1 個 seed），只用來比較趨勢，數值不應與論文主表直接比。</li>
+<li>T=1000 的評分以 100 個等距步驟近似，第 05 節以同一批模型比較了完整 999 步的差異。</li>
+<li>論文沒有說明 DDAE-C 的 α、潛在層位置與正樣本配對方式，也沒有說明 DAE 的 σ。本復現的選擇寫在第 07 節；這些數字代表「依論文描述可得的版本」，不保證與作者未公開的程式相同。</li>
+<li>DTE 的無監督基線無法完全重現，本報告的無監督排名沿用其公布值，僅供參考。</li>
+<li>論文的逐資料集結果（22 頁 ACM 版附錄 E）不在 arXiv 版本中，因此只能比較 57 資料集平均。</li>
+</ul>
+</section>
+
+
+</div>
+
+<script>/* Minimal SVG chart kit for the AnoDDAE reproduction report.
+   Every color comes from CSS tokens so both themes work; every mark has a tooltip. */
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt1 = (v) => (v == null || isNaN(v) ? "–" : v.toFixed(1));
+  const fmt2 = (v) => (v == null || isNaN(v) ? "–" : v.toFixed(2));
+
+  function s(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  // ---------- tooltip ----------
+  let tip;
+  function tooltip() {
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.className = "viz-tip";
+      tip.setAttribute("role", "status");
+      tip.hidden = true;
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+  function showTip(html, evt) {
+    const t = tooltip();
+    t.innerHTML = html;
+    t.hidden = false;
+    const pad = 14, w = t.offsetWidth, h = t.offsetHeight;
+    let x = evt.clientX + pad, y = evt.clientY + pad;
+    if (x + w > window.innerWidth - 8) x = evt.clientX - w - pad;
+    if (y + h > window.innerHeight - 8) y = evt.clientY - h - pad;
+    t.style.left = Math.max(8, x) + "px";
+    t.style.top = Math.max(8, y) + "px";
+  }
+  function hideTip() { if (tip) tip.hidden = true; }
+  function bindTip(node, html) {
+    node.addEventListener("pointerenter", (e) => showTip(html, e));
+    node.addEventListener("pointermove", (e) => showTip(html, e));
+    node.addEventListener("pointerleave", hideTip);
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("focus", () => {
+      const r = node.getBoundingClientRect();
+      showTip(html, { clientX: r.right, clientY: r.top });
+    });
+    node.addEventListener("blur", hideTip);
+  }
+
+  function legend(el, items) {
+    const d = document.createElement("div");
+    d.className = "legend";
+    items.forEach((it) => {
+      const sp = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "sw" + (it.dash ? " dash" : "");
+      sw.style.background = it.dash ? "transparent" : `var(${it.color})`;
+      if (it.dash) sw.style.borderTop = `2px dashed var(${it.color})`;
+      sp.appendChild(sw);
+      sp.appendChild(document.createTextNode(it.name));
+      d.appendChild(sp);
+    });
+    el.appendChild(d);
+  }
+  function frame(el, width, height) {
+    el.innerHTML = "";
+    const svg = s("svg", { viewBox: `0 0 ${width} ${height}`, width: "100%", role: "img",
+      preserveAspectRatio: "xMinYMin meet", class: "viz" });
+    el.appendChild(svg);
+    return svg;
+  }
+  function niceTicks(lo, hi, n) {
+    const span = hi - lo, step0 = span / Math.max(1, n);
+    const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+    const err = step0 / mag;
+    const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+    const out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+
+  // ---------- horizontal ranked bars ----------
+  // rows: [{label, value, kind: 'ours'|'paper'|'ref'|'base', note}]
+  function hbar(el, rows, o) {
+    o = o || {};
+    const W = 560, rowH = 17, top = 26, left = 170, right = 46;
+    const H = top + rows.length * rowH + 30;
+    const svg = frame(el, W, H);
+    const vmax = o.max || Math.max(...rows.map((r) => r.value)) * 1.05;
+    const vmin = o.min || 0;
+    const x = (v) => left + ((v - vmin) / (vmax - vmin)) * (W - left - right);
+    const ticks = niceTicks(vmin, vmax, 5);
+    ticks.forEach((t) => {
+      s("line", { x1: x(t), x2: x(t), y1: top - 6, y2: H - 26, class: "grid" }, svg);
+      s("text", { x: x(t), y: H - 10, class: "tick", "text-anchor": "middle" }, svg).textContent = t;
+    });
+    if (o.title) s("text", { x: 0, y: 12, class: "ctitle" }, svg).textContent = o.title;
+    const colors = { ours: "--series-1", paper: "--series-2", ref: "--series-3", base: "--bar-neutral" };
+    rows.forEach((r, i) => {
+      const y = top + i * rowH;
+      const g = s("g", { class: "mark" }, svg);
+      const lab = s("text", { x: left - 8, y: y + rowH * 0.68, class: "rlabel" + (r.kind !== "base" ? " strong" : ""),
+        "text-anchor": "end" }, g);
+      lab.textContent = r.label;
+      const w = Math.max(1, x(r.value) - x(vmin));
+      s("rect", { x: x(vmin), y: y + 3, width: w, height: rowH - 6, rx: 2,
+        fill: `var(${colors[r.kind] || "--bar-neutral"})` }, g);
+      s("text", { x: x(r.value) + 5, y: y + rowH * 0.68, class: "vlabel" + (r.kind !== "base" ? " strong" : "") },
+        g).textContent = fmt1(r.value);
+      s("rect", { x: 0, y: y, width: W, height: rowH, fill: "transparent", class: "hit" }, g);
+      bindTip(g, `<b>${r.label}</b><br>${o.metric || "AP"}：${fmt2(r.value)}` + (r.rank ? `<br>平均排名：${fmt2(r.rank)}` : "") +
+        (r.note ? `<br><span class="muted">${r.note}</span>` : ""));
+    });
+  }
+
+  // ---------- line chart (optional log-x, shaded band, reference lines) ----------
+  // series: [{name, color: '--series-1', points: [[x,y],...], dash}], refs: [{y, label, color}]
+  function lines(el, series, o) {
+    o = o || {};
+    const W = o.width || 560, H = o.height || 300, L = 48, R = 16, T = 30, B = 40;
+    const svg = frame(el, W, H);
+    if (o.title) {
+      const h = document.createElement("div");
+      h.className = "ctitle-h";
+      h.textContent = o.title;
+      el.insertBefore(h, svg);
+    }
+    if (o.legend !== false && (series.length > 1 || (o.refs || []).length)) {
+      legend(el, series.map((sr) => ({ name: sr.name, color: sr.color })).concat(
+        (o.refs || []).map((r) => ({ name: r.label, color: r.color || "--ink-3", dash: true }))));
+      el.appendChild(svg);
+    }
+    const xs = series.flatMap((sr) => sr.points.map((p) => p[0]));
+    const ys = series.flatMap((sr) => sr.points.map((p) => p[1])).concat((o.refs || []).map((r) => r.y));
+    let x0 = o.xmin ?? Math.min(...xs), x1 = o.xmax ?? Math.max(...xs);
+    let y0 = o.ymin ?? Math.min(...ys), y1 = o.ymax ?? Math.max(...ys);
+    const padY = (y1 - y0) * 0.08 || 1; if (o.ymin == null) y0 -= padY; if (o.ymax == null) y1 += padY;
+    const lx = (v) => (o.logx ? Math.log10(v) : v);
+    const X = (v) => L + ((lx(v) - lx(x0)) / (lx(x1) - lx(x0))) * (W - L - R);
+    const Y = (v) => H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
+    if (o.band) {
+      const [b0, b1, lab] = o.band;
+      s("rect", { x: X(b0), y: T, width: X(b1) - X(b0), height: H - T - B, class: "band" }, svg);
+      s("text", { x: X(b0) + 6, y: H - B - 8, class: "bandlabel" }, svg).textContent = lab;
+    }
+    niceTicks(y0, y1, 5).forEach((t) => {
+      s("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), class: "grid" }, svg);
+      s("text", { x: L - 6, y: Y(t) + 4, class: "tick", "text-anchor": "end" }, svg).textContent = t;
+    });
+    const xt = o.xticks || niceTicks(x0, x1, 6);
+    xt.forEach((t) => {
+      s("text", { x: X(t), y: H - B + 16, class: "tick", "text-anchor": "middle" }, svg).textContent = t;
+    });
+    s("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis" }, svg);
+    if (o.xlabel) s("text", { x: (L + W - R) / 2, y: H - 6, class: "alabel", "text-anchor": "middle" }, svg).textContent = o.xlabel;
+    if (o.ylabel) s("text", { x: 0, y: T - 14, class: "alabel" }, svg).textContent = o.ylabel;
+    (o.refs || []).forEach((r) => {
+      s("line", { x1: L, x2: W - R, y1: Y(r.y), y2: Y(r.y), class: "ref", stroke: `var(${r.color || "--ink-3"})` }, svg);
+    });
+    series.forEach((sr) => {
+      const d = sr.points.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("");
+      s("path", { d, fill: "none", stroke: `var(${sr.color})`, "stroke-width": 2,
+        "stroke-dasharray": sr.dash || "", "stroke-linejoin": "round" }, svg);
+      if (sr.markers !== false && sr.points.length <= 20) {
+        sr.points.forEach((p) => {
+          const c = s("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: `var(${sr.color})`, class: "dot" }, svg);
+          bindTip(c, `<b>${sr.name}</b><br>${o.xname || "x"} = ${p[0]}<br>${o.yname || "y"}：${fmt2(p[1])}`);
+        });
+      }
+      if (sr.label !== false) {
+        const p = sr.points[sr.points.length - 1];
+        if (o.endLabels) s("text", { x: X(p[0]) - 4, y: Y(p[1]) - 8, class: "dlabel", "text-anchor": "end",
+          fill: `var(--ink-2)` }, svg).textContent = sr.name;
+      }
+    });
+    // crosshair for dense series
+    const dense = series.filter((sr) => sr.points.length > 20);
+    if (dense.length) {
+      const hair = s("line", { y1: T, y2: H - B, class: "hair", visibility: "hidden" }, svg);
+      const hit = s("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+      hit.addEventListener("pointermove", (e) => {
+        const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+        const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+        const xv = o.logx ? Math.pow(10, lx(x0) + ((loc.x - L) / (W - L - R)) * (lx(x1) - lx(x0)))
+          : x0 + ((loc.x - L) / (W - L - R)) * (x1 - x0);
+        let html = "";
+        dense.forEach((sr) => {
+          let best = sr.points[0];
+          sr.points.forEach((p) => { if (Math.abs(p[0] - xv) < Math.abs(best[0] - xv)) best = p; });
+          html = html || `<b>${o.xname || "x"} = ${best[0]}</b>`;
+          html += `<br><span class="sw" style="background:var(${sr.color})"></span>${sr.name}：${fmt2(best[1])}`;
+          hair.setAttribute("x1", X(best[0])); hair.setAttribute("x2", X(best[0]));
+        });
+        hair.setAttribute("visibility", "visible");
+        showTip(html, e);
+      });
+      hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
+    }
+  }
+
+  // ---------- scatter with y = x diagonal ----------
+  // pts: [{label, x, y}]
+  function scatter(el, pts, o) {
+    o = o || {};
+    const W = 420, H = 396, L = 46, R = 14, T = o.title ? 48 : 26, B = 40;
+    const svg = frame(el, W, H);
+    const lo = o.min ?? 0, hi = o.max ?? 100;
+    const X = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+    const Y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - T - B);
+    if (o.title) s("text", { x: 0, y: 14, class: "ctitle" }, svg).textContent = o.title;
+    niceTicks(lo, hi, 5).forEach((t) => {
+      s("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), class: "grid" }, svg);
+      s("line", { x1: X(t), x2: X(t), y1: T, y2: H - B, class: "grid" }, svg);
+      s("text", { x: L - 6, y: Y(t) + 4, class: "tick", "text-anchor": "end" }, svg).textContent = t;
+      s("text", { x: X(t), y: H - B + 16, class: "tick", "text-anchor": "middle" }, svg).textContent = t;
+    });
+    s("line", { x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi), class: "diag" }, svg);
+    if (o.xlabel) s("text", { x: (L + W - R) / 2, y: H - 6, class: "alabel", "text-anchor": "middle" }, svg).textContent = o.xlabel;
+    if (o.ylabel) s("text", { x: 0, y: T - 14, class: "alabel" }, svg).textContent = o.ylabel;
+    pts.forEach((p) => {
+      const c = s("circle", { cx: X(p.x), cy: Y(p.y), r: 4.5, class: "sdot", fill: "var(--series-1)" }, svg);
+      bindTip(c, `<b>${p.label}</b><br>${o.xname || "x"}：${fmt2(p.x)}<br>${o.yname || "y"}：${fmt2(p.y)}`);
+    });
+  }
+
+  // ---------- dot plot with error bars (variants) ----------
+  // rows: [{label, mean, std, kind}], refs: [{x, label, color}]
+  function dots(el, rows, o) {
+    o = o || {};
+    const W = 560, rowH = 26, T = 34, L = 176, R = 58;
+    const H = T + rows.length * rowH + 30;
+    const svg = frame(el, W, H);
+    const vals = rows.flatMap((r) => [r.mean - (r.std || 0), r.mean + (r.std || 0)]).concat((o.refs || []).map((r) => r.x));
+    const lo = o.min ?? Math.floor(Math.min(...vals) - 1), hi = o.max ?? Math.ceil(Math.max(...vals) + 1);
+    const X = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+    if (o.title) s("text", { x: 0, y: 14, class: "ctitle" }, svg).textContent = o.title;
+    niceTicks(lo, hi, 5).forEach((t) => {
+      s("line", { x1: X(t), x2: X(t), y1: T - 6, y2: H - 26, class: "grid" }, svg);
+      s("text", { x: X(t), y: H - 10, class: "tick", "text-anchor": "middle" }, svg).textContent = t;
+    });
+    (o.refs || []).forEach((r) => {
+      s("line", { x1: X(r.x), x2: X(r.x), y1: T - 10, y2: H - 26, class: "ref", stroke: `var(${r.color || "--series-2"})` }, svg);
+      s("text", { x: X(r.x), y: T - 16, class: "reflabel", "text-anchor": "middle" }, svg).textContent = r.label;
+    });
+    rows.forEach((r, i) => {
+      const y = T + i * rowH + rowH / 2;
+      const g = s("g", { class: "mark" }, svg);
+      s("text", { x: L - 10, y: y + 4, class: "rlabel" + (r.kind === "ours" ? " strong" : ""), "text-anchor": "end" }, g).textContent = r.label;
+      if (r.std) s("line", { x1: X(r.mean - r.std), x2: X(r.mean + r.std), y1: y, y2: y, class: "err" }, g);
+      s("circle", { cx: X(r.mean), cy: y, r: 5, fill: `var(${r.kind === "ours" ? "--series-1" : r.kind === "ens" ? "--series-3" : "--bar-strong"})`, class: "sdot" }, g);
+      s("text", { x: W - R + 10, y: y + 4, class: "vlabel" + (r.kind === "ours" ? " strong" : "") }, g).textContent = fmt1(r.mean);
+      s("rect", { x: 0, y: y - rowH / 2, width: W, height: rowH, fill: "transparent" }, g);
+      bindTip(g, `<b>${r.label}</b><br>${o.metric || "AP"}：${fmt2(r.mean)}` + (r.std ? ` ± ${fmt2(r.std)}` : "") +
+        (r.note ? `<br><span class="muted">${r.note}</span>` : ""));
+    });
+  }
+
+  // ---------- grouped vertical bars (schedulers) ----------
+  // cats: [{label, value, kind}], refs [{y,label}]
+  function vbars(el, cats, o) {
+    o = o || {};
+    const W = 420, H = 260, L = 44, R = 12, T = 18, B = 52;
+    const svg = frame(el, W, H);
+    if (o.title) {
+      const h = document.createElement("div");
+      h.className = "ctitle-h";
+      h.textContent = o.title;
+      el.insertBefore(h, svg);
+    }
+    const vals = cats.map((c) => c.value).concat((o.refs || []).map((r) => r.y));
+    const lo = o.min ?? 0, hi = o.max ?? Math.ceil(Math.max(...vals) * 1.1);
+    const Y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - T - B);
+    const bw = (W - L - R) / cats.length;
+    niceTicks(lo, hi, 5).forEach((t) => {
+      s("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), class: "grid" }, svg);
+      s("text", { x: L - 6, y: Y(t) + 4, class: "tick", "text-anchor": "end" }, svg).textContent = t;
+    });
+    cats.forEach((c, i) => {
+      const x = L + i * bw;
+      const g = s("g", { class: "mark" }, svg);
+      const col = c.kind === "bug" ? "--series-2" : c.kind === "fix" ? "--series-3" : "--series-1";
+      s("rect", { x: x + bw * 0.18, y: Y(c.value), width: bw * 0.64, height: Y(lo) - Y(c.value), rx: 3, fill: `var(${col})` }, g);
+      s("text", { x: x + bw / 2, y: Y(c.value) - 5, class: "vlabel", "text-anchor": "middle" }, g).textContent = fmt1(c.value);
+      const lab = s("text", { x: x + bw / 2, y: H - B + 16, class: "tick", "text-anchor": "middle" }, g);
+      lab.textContent = c.label;
+      if (c.sub) s("text", { x: x + bw / 2, y: H - B + 30, class: "tick", "text-anchor": "middle" }, g).textContent = c.sub;
+      s("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" }, g);
+      bindTip(g, `<b>${c.label}${c.sub ? " " + c.sub : ""}</b><br>${o.metric || "AP"}：${fmt2(c.value)}` + (c.note ? `<br><span class="muted">${c.note}</span>` : ""));
+    });
+    (o.refs || []).forEach((r) => {
+      s("line", { x1: L, x2: W - R, y1: Y(r.y), y2: Y(r.y), class: "ref", stroke: `var(${r.color || "--ink-3"})` }, svg);
+    });
+    if ((o.refs || []).length) {
+      legend(el, o.refs.map((r) => ({ name: `${r.label}（${fmt1(r.y)}）`, color: r.color || "--ink-3", dash: true })));
+      el.appendChild(svg);
+    }
+    s("line", { x1: L, x2: W - R, y1: Y(lo), y2: Y(lo), class: "axis" }, svg);
+  }
+
+  window.Viz = { hbar, lines, scatter, dots, vbars, fmt1, fmt2 };
+})();
+</script>
+<script>
+const D = {"summary": {"table1": {"DDAE": {"unsup_PR": 33.061, "unsup_PR_std": 0.942, "unsup_seeds": 3.0, "unsup_ROC": 73.951, "unsup_ROC_std": 0.601, "semi_PR": 59.389, "semi_PR_std": 1.694, "semi_seeds": 5.0, "semi_ROC": 82.356, "semi_ROC_std": 0.652}, "DDAE (Eq.6 squared score)": {"unsup_PR": 32.84, "unsup_PR_std": 0.736, "unsup_seeds": 3.0, "unsup_ROC": 73.301, "unsup_ROC_std": 0.532, "semi_PR": 58.856, "semi_PR_std": 1.595, "semi_seeds": 5.0, "semi_ROC": 81.954, "semi_ROC_std": 0.656}, "DDAE-C": {"unsup_PR": 32.656, "unsup_PR_std": 0.0, "unsup_seeds": 1.0, "unsup_ROC": 73.077, "unsup_ROC_std": 0.0, "semi_PR": 47.987, "semi_PR_std": 0.0, "semi_seeds": 1.0, "semi_ROC": 76.591, "semi_ROC_std": 0.0}, "DAE (sigma=0.1)": {"unsup_PR": 25.301, "unsup_PR_std": 0.0, "unsup_seeds": 1.0, "unsup_ROC": 68.753, "unsup_ROC_std": 0.0, "semi_PR": 57.094, "semi_PR_std": 0.0, "semi_seeds": 1.0, "semi_ROC": 80.933, "semi_ROC_std": 0.0}, "DAE (sigma=0.5)": {"unsup_PR": 19.899, "unsup_PR_std": 0.0, "unsup_seeds": 1.0, "unsup_ROC": 62.965, "unsup_ROC_std": 0.0, "semi_PR": 58.788, "semi_PR_std": 0.0, "semi_seeds": 1.0, "semi_ROC": 81.684, "semi_ROC_std": 0.0}, "Centroid distance ||x-mean||^2": {"unsup_PR": 32.7, "unsup_PR_std": 0.396, "unsup_seeds": 3.0, "unsup_ROC": 71.952, "unsup_ROC_std": 0.347, "semi_PR": 47.259, "semi_PR_std": 0.942, "semi_seeds": 5.0, "semi_ROC": 74.365, "semi_ROC_std": 0.415}, "kNN (our run)": {"unsup_PR": 27.673, "unsup_PR_std": 1.213, "unsup_seeds": 3.0, "unsup_ROC": 70.602, "unsup_ROC_std": 1.178, "semi_PR": 56.34, "semi_PR_std": 1.091, "semi_seeds": 5.0, "semi_ROC": 80.883, "semi_ROC_std": 0.353}, "[paper] DAE": {"unsup_PR": 19.85, "unsup_PR_std": 2.51, "unsup_seeds": null, "unsup_ROC": 63.73, "unsup_ROC_std": 3.44, "semi_PR": 59.6, "semi_PR_std": 3.18, "semi_seeds": null, "semi_ROC": 81.02, "semi_ROC_std": 1.73}, "[paper] DDPM": {"unsup_PR": 30.09, "unsup_PR_std": 2.84, "unsup_seeds": null, "unsup_ROC": 70.01, "unsup_ROC_std": 2.29, "semi_PR": 52.41, "semi_PR_std": 2.26, "semi_seeds": null, "semi_ROC": 77.92, "semi_ROC_std": 1.37}, "[paper] DTE-NP": {"unsup_PR": 29.47, "unsup_PR_std": 1.75, "unsup_seeds": null, "unsup_ROC": 72.15, "unsup_ROC_std": 1.19, "semi_PR": 57.13, "semi_PR_std": 2.67, "semi_seeds": null, "semi_ROC": 81.49, "semi_ROC_std": 1.29}, "[paper] DTE-IG": {"unsup_PR": 21.62, "unsup_PR_std": 4.63, "unsup_seeds": null, "unsup_ROC": 65.95, "unsup_ROC_std": 7.53, "semi_PR": 54.49, "semi_PR_std": 6.17, "semi_seeds": null, "semi_ROC": 77.85, "semi_ROC_std": 4.65}, "[paper] DTE-C": {"unsup_PR": 28.79, "unsup_PR_std": 3.28, "unsup_seeds": null, "unsup_ROC": 72.76, "unsup_ROC_std": 3.15, "semi_PR": 52.02, "semi_PR_std": 2.77, "semi_seeds": null, "semi_ROC": 80.37, "semi_ROC_std": 1.43}, "[paper] DDAE-C": {"unsup_PR": 31.97, "unsup_PR_std": 0.87, "unsup_seeds": null, "unsup_ROC": 73.72, "unsup_ROC_std": 0.79, "semi_PR": 59.48, "semi_PR_std": 2.55, "semi_seeds": null, "semi_ROC": 81.54, "semi_ROC_std": 1.11}, "[paper] DDAE": {"unsup_PR": 32.77, "unsup_PR_std": 0.69, "unsup_seeds": null, "unsup_ROC": 74.08, "unsup_ROC_std": 0.51, "semi_PR": 61.36, "semi_PR_std": 2.23, "semi_seeds": null, "semi_ROC": 83.17, "semi_ROC_std": 1.0}}, "rank_semi_PR": {"n_datasets": 57, "ranks": {"DDAE (ours)": 6.29, "DTE-NP": 7.01, "kNN": 8.54, "ICL": 8.88, "LOF": 10.79, "SLAD": 10.84, "DTE-C": 10.93, "DDPM": 11.33, "OCSVM": 11.53, "DTE-IG": 11.63, "CBLOF": 11.69, "FeatureBagging": 12.04, "VAE": 15.52, "Centroid": 15.55, "IForest": 15.75, "PCA": 15.94, "MCD": 16.25, "GANomaly": 16.62, "GOAD": 16.79, "PlanarFlow": 17.1, "DeepSVDD": 17.11, "HBOS": 17.11, "ECOD": 19.36, "DROCC": 19.68, "COPOD": 19.83, "DIF": 19.94, "LODA": 20.43, "DAGMM": 21.54}, "means": {"CBLOF": 49.86, "COPOD": 38.8, "ECOD": 40.11, "FeatureBagging": 46.95, "HBOS": 41.88, "IForest": 43.81, "kNN": 56.21, "LODA": 38.3, "LOF": 52.07, "MCD": 43.93, "OCSVM": 50.41, "PCA": 46.98, "DAGMM": 35.63, "DeepSVDD": 44.39, "DROCC": 33.43, "GOAD": 43.99, "ICL": 55.68, "PlanarFlow": 43.36, "VAE": 47.26, "GANomaly": 41.87, "SLAD": 51.84, "DIF": 37.03, "DDPM": 52.41, "DTE-NP": 57.13, "DTE-IG": 54.49, "DTE-C": 52.02, "DDAE (ours)": 59.39, "Centroid": 47.26}}, "tests_semi_PR": {"kNN": {"mean_diff": 3.1808197570873147, "wins": 40, "losses": 17, "p_wilcoxon": 0.012185955950017584}, "DTE-NP": {"mean_diff": 2.257135546560999, "wins": 38, "losses": 19, "p_wilcoxon": 0.028031158167612622}, "DDPM": {"mean_diff": 6.975556599192578, "wins": 44, "losses": 13, "p_wilcoxon": 1.0548276702683638e-05}, "DTE-C": {"mean_diff": 7.367661862350473, "wins": 43, "losses": 14, "p_wilcoxon": 4.506198826136036e-05}, "Centroid": {"mean_diff": 12.129266752303899, "wins": 50, "losses": 6, "p_wilcoxon": 2.7625849784053977e-07}, "LOF": {"mean_diff": 7.32169695006977, "wins": 35, "losses": 22, "p_wilcoxon": 0.0016760912746758255}, "IForest": {"mean_diff": 15.581696950069771, "wins": 48, "losses": 9, "p_wilcoxon": 3.588300100445284e-08}, "ICL": {"mean_diff": 3.708889932525912, "wins": 29, "losses": 28, "p_wilcoxon": 0.19667028192644387}}, "rank_semi_ROC": {"n_datasets": 57, "ranks": {"DDAE (ours)": 6.0, "DTE-NP": 6.66, "kNN": 7.86, "ICL": 9.48, "DTE-C": 9.64, "LOF": 10.6, "CBLOF": 11.11, "SLAD": 11.32, "FeatureBagging": 11.51, "OCSVM": 11.59, "DDPM": 12.05, "DTE-IG": 13.24, "IForest": 14.39, "MCD": 14.73, "VAE": 15.02, "Centroid": 15.41, "PCA": 15.93, "GANomaly": 16.75, "HBOS": 16.76, "PlanarFlow": 17.38, "GOAD": 17.97, "DIF": 18.25, "COPOD": 19.04, "DeepSVDD": 19.33, "ECOD": 19.55, "DROCC": 20.77, "LODA": 21.28, "DAGMM": 22.37}, "means": {"CBLOF": 78.1, "COPOD": 68.87, "ECOD": 68.78, "FeatureBagging": 76.96, "HBOS": 72.68, "IForest": 75.75, "kNN": 80.86, "LODA": 67.29, "LOF": 78.53, "MCD": 75.12, "OCSVM": 76.55, "PCA": 74.03, "DAGMM": 65.05, "DeepSVDD": 67.89, "DROCC": 60.3, "GOAD": 68.82, "ICL": 79.35, "PlanarFlow": 73.2, "VAE": 74.71, "GANomaly": 70.89, "SLAD": 77.4, "DIF": 70.24, "DDPM": 77.92, "DTE-NP": 81.49, "DTE-IG": 77.85, "DTE-C": 80.37, "DDAE (ours)": 82.36, "Centroid": 74.36}}, "tests_semi_ROC": {"kNN": {"mean_diff": 1.5006503239011042, "wins": 35, "losses": 21, "p_wilcoxon": 0.018003093991837724}, "DTE-NP": {"mean_diff": 0.8711766396905777, "wins": 35, "losses": 21, "p_wilcoxon": 0.09131212853229186}, "DDPM": {"mean_diff": 4.438545060743209, "wins": 42, "losses": 14, "p_wilcoxon": 3.0692004975275146e-05}, "DTE-C": {"mean_diff": 1.9880187449537359, "wins": 39, "losses": 17, "p_wilcoxon": 0.0029076533047468498}, "Centroid": {"mean_diff": 7.991832794934122, "wins": 49, "losses": 7, "p_wilcoxon": 5.487017012586496e-07}, "LOF": {"mean_diff": 3.8278433063572455, "wins": 36, "losses": 20, "p_wilcoxon": 0.0013471837509257255}, "IForest": {"mean_diff": 6.609071376532683, "wins": 51, "losses": 6, "p_wilcoxon": 4.493358705494725e-08}, "ICL": {"mean_diff": 3.001878394076541, "wins": 33, "losses": 23, "p_wilcoxon": 0.06767167081040505}}, "rank_unsup_PR": {"n_datasets": 57, "ranks": {"kNN": 9.81, "CBLOF": 9.85, "DDAE (ours)": 10.04, "DTE-NP": 10.78, "IForest": 10.79, "OCSVM": 11.54, "MCD": 11.71, "HBOS": 12.16, "VAE": 12.41, "PCA": 12.55, "Centroid": 12.56, "DTE-C": 12.87, "GANomaly": 13.05, "DDPM": 13.46, "ECOD": 14.33, "PlanarFlow": 14.38, "GOAD": 14.48, "COPOD": 14.75, "SLAD": 16.05, "DTE-IG": 16.64, "FeatureBagging": 16.83, "LOF": 17.02, "LODA": 17.26, "ICL": 18.17, "DROCC": 18.76, "DeepSVDD": 19.54, "DAGMM": 20.06, "DIF": 24.12}, "means": {"CBLOF": 31.79, "COPOD": 28.81, "ECOD": 29.61, "FeatureBagging": 17.85, "HBOS": 30.78, "IForest": 33.58, "kNN": 30.77, "LODA": 25.97, "LOF": 18.14, "MCD": 33.7, "OCSVM": 32.43, "PCA": 32.81, "DAGMM": 19.83, "DeepSVDD": 16.99, "DROCC": 19.86, "GOAD": 28.46, "ICL": 18.53, "PlanarFlow": 28.29, "VAE": 32.56, "GANomaly": 28.05, "SLAD": 24.26, "DIF": 11.19, "DDPM": 30.09, "DTE-NP": 29.47, "DTE-IG": 21.62, "DTE-C": 28.79, "DDAE (ours)": 33.06, "Centroid": 32.7}}, "tests_unsup_PR": {"kNN": {"mean_diff": 2.2906490427354487, "wins": 26, "losses": 31, "p_wilcoxon": 0.8643637503475733}, "DTE-NP": {"mean_diff": 3.5922279901038707, "wins": 29, "losses": 28, "p_wilcoxon": 0.34239058745528317}, "DDPM": {"mean_diff": 2.9704736041389586, "wins": 41, "losses": 16, "p_wilcoxon": 0.0054888465161857984}, "DTE-C": {"mean_diff": 4.267666586595099, "wins": 36, "losses": 21, "p_wilcoxon": 0.12226332617539674}, "Centroid": {"mean_diff": 0.36078250547367197, "wins": 39, "losses": 18, "p_wilcoxon": 0.03922854324681158}, "LOF": {"mean_diff": 14.924333253261764, "wins": 39, "losses": 18, "p_wilcoxon": 1.5172723216729074e-05}, "IForest": {"mean_diff": -0.518122887089112, "wins": 30, "losses": 27, "p_wilcoxon": 0.7476186640473015}, "ICL": {"mean_diff": 14.526613955016149, "wins": 41, "losses": 16, "p_wilcoxon": 4.139587572947539e-06}}, "rank_unsup_ROC": {"n_datasets": 57, "ranks": {"kNN": 8.79, "DDAE (ours)": 8.83, "DTE-NP": 9.44, "CBLOF": 9.72, "MCD": 10.01, "IForest": 10.48, "OCSVM": 11.19, "DTE-C": 11.92, "VAE": 12.0, "HBOS": 12.68, "PCA": 12.75, "Centroid": 12.82, "DDPM": 13.75, "COPOD": 13.75, "GANomaly": 14.25, "ECOD": 15.06, "PlanarFlow": 15.32, "SLAD": 15.75, "FeatureBagging": 16.18, "LOF": 16.28, "GOAD": 16.48, "ICL": 17.07, "DTE-IG": 17.37, "LODA": 19.28, "DROCC": 19.42, "DAGMM": 20.53, "DeepSVDD": 21.19, "DIF": 23.69}, "means": {"CBLOF": 73.11, "COPOD": 69.16, "ECOD": 68.89, "FeatureBagging": 60.82, "HBOS": 71.45, "IForest": 73.74, "kNN": 72.81, "LODA": 62.71, "LOF": 61.07, "MCD": 74.8, "OCSVM": 72.51, "PCA": 71.75, "DAGMM": 61.37, "DeepSVDD": 54.33, "DROCC": 59.95, "GOAD": 62.72, "ICL": 64.32, "PlanarFlow": 69.64, "VAE": 72.54, "GANomaly": 68.25, "SLAD": 66.6, "DIF": 49.99, "DDPM": 70.01, "DTE-NP": 72.15, "DTE-IG": 65.95, "DTE-C": 72.76, "DDAE (ours)": 73.95, "Centroid": 71.95}}, "tests_unsup_ROC": {"kNN": {"mean_diff": 1.1381910534644302, "wins": 25, "losses": 32, "p_wilcoxon": 0.4019074634145745}, "DTE-NP": {"mean_diff": 1.7981910534644296, "wins": 26, "losses": 31, "p_wilcoxon": 0.814687159419887}, "DDPM": {"mean_diff": 3.9406471938153067, "wins": 42, "losses": 15, "p_wilcoxon": 0.00285041291675422}, "DTE-C": {"mean_diff": 1.1867875446925007, "wins": 38, "losses": 19, "p_wilcoxon": 0.13013692933815846}, "Centroid": {"mean_diff": 1.999842632952508, "wins": 43, "losses": 13, "p_wilcoxon": 1.0992502699327153e-05}, "LOF": {"mean_diff": 12.88240157978022, "wins": 39, "losses": 18, "p_wilcoxon": 0.0001531584000182311}, "IForest": {"mean_diff": 0.21152438679776414, "wins": 33, "losses": 24, "p_wilcoxon": 0.25093447938631974}, "ICL": {"mean_diff": 9.62924368504338, "wins": 44, "losses": 13, "p_wilcoxon": 3.417703796768721e-06}}, "variants": {"semi": {"official_ap": {"n_datasets": 57, "mean": 59.38853905533292, "std": 1.6942540249634885, "std_of_mean": 0.3744572161917997, "n_seeds": 5}, "official_roc": {"n_datasets": 57, "mean": 82.35643979758531, "std": 0.6520704345864144, "std_of_mean": 0.20995977794605666, "n_seeds": 5}, "paper_ap": {"n_datasets": 57, "mean": 58.85638155149168, "std": 1.5950839227681497, "std_of_mean": 0.3244186108738496, "n_seeds": 5}, "paper_roc": {"n_datasets": 57, "mean": 81.95380386689094, "std": 0.6560488133119045, "std_of_mean": 0.22441554352914467, "n_seeds": 5}, "stepnorm_ap": {"n_datasets": 57, "mean": 59.43004905502571, "std": 1.862546109395226, "std_of_mean": 0.36218733593655617, "n_seeds": 5}, "stepnorm_roc": {"n_datasets": 57, "mean": 82.58772337529206, "std": 0.6771886030757018, "std_of_mean": 0.22759272608090433, "n_seeds": 5}, "featnorm_ap": {"n_datasets": 57, "mean": 59.102116917003436, "std": 2.0689266892389164, "std_of_mean": 0.6293483697220073, "n_seeds": 5}, "featnorm_roc": {"n_datasets": 57, "mean": 82.6359037893804, "std": 0.6427293349595307, "std_of_mean": 0.18176642272077492, "n_seeds": 5}, "centroid_ap": {"n_datasets": 57, "mean": 47.25927230302903, "std": 0.9421909974211123, "std_of_mean": 0.19594561486647502, "n_seeds": 5}, "centroid_roc": {"n_datasets": 57, "mean": 74.3646070026512, "std": 0.4149987344684298, "std_of_mean": 0.12680239231596996, "n_seeds": 5}, "ens_rank_ap": {"n_datasets": 57, "mean": 59.13952813978906, "std": 1.3368291296800705, "std_of_mean": 0.2736659534434757, "n_seeds": 5}, "ens_rank_roc": {"n_datasets": 57, "mean": 82.12788648059922, "std": 0.454730808550058, "std_of_mean": 0.14864221725650348, "n_seeds": 5}, "ens_feat_rank_ap": {"n_datasets": 57, "mean": 59.103401181450366, "std": 1.5172525025226078, "std_of_mean": 0.3740364415062523, "n_seeds": 5}, "ens_feat_rank_roc": {"n_datasets": 57, "mean": 82.28004493907012, "std": 0.45549965435763407, "std_of_mean": 0.14151964961803662, "n_seeds": 5}, "knn_ap": {"n_datasets": 57, "mean": 56.340234094880145, "std": 1.0905405655941125, "std_of_mean": 0.24961058668828306, "n_seeds": 5}, "knn_roc": {"n_datasets": 57, "mean": 80.88280003137473, "std": 0.3525799765901322, "std_of_mean": 0.12154684591093162, "n_seeds": 5}}, "unsup": {"official_ap": {"n_datasets": 57, "mean": 33.060999919928435, "std": 0.9415520943496039, "std_of_mean": 0.39773626044974253, "n_seeds": 3}, "official_roc": {"n_datasets": 57, "mean": 73.95134894820127, "std": 0.6010860580507503, "std_of_mean": 0.07456990987498612, "n_seeds": 3}, "paper_ap": {"n_datasets": 57, "mean": 32.840370541846795, "std": 0.7362102397717885, "std_of_mean": 0.30307883976269034, "n_seeds": 3}, "paper_roc": {"n_datasets": 57, "mean": 73.30097548287895, "std": 0.532051080775295, "std_of_mean": 0.07538998721542353, "n_seeds": 3}, "stepnorm_ap": {"n_datasets": 57, "mean": 33.14098169254707, "std": 1.1949184089440235, "std_of_mean": 0.3193460441753605, "n_seeds": 3}, "stepnorm_roc": {"n_datasets": 57, "mean": 74.74513632195432, "std": 0.7878420114497795, "std_of_mean": 0.07548799317774445, "n_seeds": 3}, "featnorm_ap": {"n_datasets": 57, "mean": 32.854752014076404, "std": 1.5284345526385423, "std_of_mean": 0.3529738363268819, "n_seeds": 3}, "featnorm_roc": {"n_datasets": 57, "mean": 74.71049737643959, "std": 0.8962395251329155, "std_of_mean": 0.06364826101750604, "n_seeds": 3}, "centroid_ap": {"n_datasets": 57, "mean": 32.70021741445476, "std": 0.3957042020655589, "std_of_mean": 0.10093033556152584, "n_seeds": 3}, "centroid_roc": {"n_datasets": 57, "mean": 71.95150631524876, "std": 0.3474435699081669, "std_of_mean": 0.04855859029892698, "n_seeds": 3}, "ens_rank_ap": {"n_datasets": 57, "mean": 29.28701248444013, "std": 1.1397715513720574, "std_of_mean": 0.7859341619654024, "n_seeds": 3}, "ens_rank_roc": {"n_datasets": 57, "mean": 73.75287497621997, "std": 0.7641683067180199, "std_of_mean": 0.2272933154248428, "n_seeds": 3}, "ens_feat_rank_ap": {"n_datasets": 57, "mean": 29.241650526705616, "std": 1.3440068030349577, "std_of_mean": 0.8432698413064739, "n_seeds": 3}, "ens_feat_rank_roc": {"n_datasets": 57, "mean": 73.92741433263892, "std": 0.9161078856747689, "std_of_mean": 0.22143209778514583, "n_seeds": 3}, "knn_ap": {"n_datasets": 57, "mean": 27.67279822018844, "std": 1.2127599570153678, "std_of_mean": 0.7888938677075007, "n_seeds": 3}, "knn_roc": {"n_datasets": 57, "mean": 70.60150514446609, "std": 1.178310430758531, "std_of_mean": 0.4581073142727349, "n_seeds": 3}}}, "sweepT_lite": {"semi": {"official": {"ap": {"5": {"mean": 56.691758191236964, "n": 57}, "20": {"mean": 59.953215623544615, "n": 57}, "50": {"mean": 59.76742311830775, "n": 57}, "100": {"mean": 58.78652527643486, "n": 57}, "300": {"mean": 55.28354575310154, "n": 57}, "1000": {"mean": 51.48797709260088, "n": 57}}, "roc": {"5": {"mean": 81.15039489813519, "n": 57}, "20": {"mean": 82.76876878187821, "n": 57}, "50": {"mean": 82.64487258170203, "n": 57}, "100": {"mean": 82.19318120858792, "n": 57}, "300": {"mean": 80.79199609618587, "n": 57}, "1000": {"mean": 78.12044461462114, "n": 57}}}, "paper": {"ap": {"5": {"mean": 55.90685097159133, "n": 57}, "20": {"mean": 59.481670875910154, "n": 57}, "50": {"mean": 59.31833437973683, "n": 57}, "100": {"mean": 57.884831127306505, "n": 57}, "300": {"mean": 53.55688674290992, "n": 57}, "1000": {"mean": 49.81537710821918, "n": 57}}, "roc": {"5": {"mean": 80.73017088687031, "n": 57}, "20": {"mean": 82.4085166492283, "n": 57}, "50": {"mean": 82.23256865835204, "n": 57}, "100": {"mean": 81.72069513797474, "n": 57}, "300": {"mean": 80.00914815378354, "n": 57}, "1000": {"mean": 77.08757864936273, "n": 57}}}, "stepnorm": {"ap": {"5": {"mean": 57.30458142228968, "n": 57}, "20": {"mean": 60.02348157990366, "n": 57}, "50": {"mean": 59.69931790054709, "n": 57}, "100": {"mean": 59.17317376805894, "n": 57}, "300": {"mean": 56.51885933312962, "n": 57}, "1000": {"mean": 54.0204275856263, "n": 57}}, "roc": {"5": {"mean": 81.35986574628535, "n": 57}, "20": {"mean": 83.00669284758281, "n": 57}, "50": {"mean": 82.83037059209828, "n": 57}, "100": {"mean": 82.64669210658242, "n": 57}, "300": {"mean": 81.54696716188093, "n": 57}, "1000": {"mean": 79.74088814069158, "n": 57}}}, "featnorm": {"ap": {"5": {"mean": 57.084479016478504, "n": 57}, "20": {"mean": 59.87206749492179, "n": 57}, "50": {"mean": 59.7267736424287, "n": 57}, "100": {"mean": 59.5961921777059, "n": 57}, "300": {"mean": 56.82807215597663, "n": 57}, "1000": {"mean": 54.951076422175795, "n": 57}}, "roc": {"5": {"mean": 81.46608789709529, "n": 57}, "20": {"mean": 83.06839687740386, "n": 57}, "50": {"mean": 82.94995582700363, "n": 57}, "100": {"mean": 82.88590199234375, "n": 57}, "300": {"mean": 81.67186799502662, "n": 57}, "1000": {"mean": 79.97885619207433, "n": 57}}}, "centroid": {"ap": {"5": {"mean": 47.329177142272584, "n": 57}, "20": {"mean": 47.329177142272584, "n": 57}, "50": {"mean": 47.329177142272584, "n": 57}, "100": {"mean": 47.329177142272584, "n": 57}, "300": {"mean": 47.329177142272584, "n": 57}, "1000": {"mean": 47.329177142272584, "n": 57}}, "roc": {"5": {"mean": 74.7881874173963, "n": 57}, "20": {"mean": 74.7881874173963, "n": 57}, "50": {"mean": 74.7881874173963, "n": 57}, "100": {"mean": 74.7881874173963, "n": 57}, "300": {"mean": 74.7881874173963, "n": 57}, "1000": {"mean": 74.7881874173963, "n": 57}}}}, "unsup": {"official": {"ap": {"5": {"mean": 24.138287213271028, "n": 57}, "20": {"mean": 25.81139567257366, "n": 57}, "50": {"mean": 26.079420698632866, "n": 57}, "100": {"mean": 26.521725460096498, "n": 57}, "300": {"mean": 30.831146498683697, "n": 57}, "1000": {"mean": 33.85562701209851, "n": 57}}, "roc": {"5": {"mean": 68.40167269634108, "n": 57}, "20": {"mean": 70.90597515213575, "n": 57}, "50": {"mean": 71.82984408141115, "n": 57}, "100": {"mean": 73.02735377807095, "n": 57}, "300": {"mean": 75.5940686614481, "n": 57}, "1000": {"mean": 74.57405312455981, "n": 57}}}, "paper": {"ap": {"5": {"mean": 23.169119791346905, "n": 57}, "20": {"mean": 25.391599376478247, "n": 57}, "50": {"mean": 26.12430976685384, "n": 57}, "100": {"mean": 27.075383577829896, "n": 57}, "300": {"mean": 31.971047792987676, "n": 57}, "1000": {"mean": 33.77683288087736, "n": 57}}, "roc": {"5": {"mean": 67.81160595617044, "n": 57}, "20": {"mean": 70.31609505347042, "n": 57}, "50": {"mean": 71.32370042074554, "n": 57}, "100": {"mean": 73.42346106561223, "n": 57}, "300": {"mean": 75.52656479300137, "n": 57}, "1000": {"mean": 73.89890870372517, "n": 57}}}, "stepnorm": {"ap": {"5": {"mean": 24.651379477557384, "n": 57}, "20": {"mean": 25.9075523748689, "n": 57}, "50": {"mean": 26.65039431742731, "n": 57}, "100": {"mean": 26.744059792339968, "n": 57}, "300": {"mean": 30.876025351459276, "n": 57}, "1000": {"mean": 33.98802157416616, "n": 57}}, "roc": {"5": {"mean": 68.84199333853266, "n": 57}, "20": {"mean": 71.20886094054177, "n": 57}, "50": {"mean": 72.56272953064044, "n": 57}, "100": {"mean": 73.42398422040843, "n": 57}, "300": {"mean": 75.48376832276799, "n": 57}, "1000": {"mean": 75.4657276915641, "n": 57}}}, "featnorm": {"ap": {"5": {"mean": 25.482038257686206, "n": 57}, "20": {"mean": 26.78907232734267, "n": 57}, "50": {"mean": 28.261071462458005, "n": 57}, "100": {"mean": 28.6529498876122, "n": 57}, "300": {"mean": 31.793344662849478, "n": 57}, "1000": {"mean": 33.45824457760342, "n": 57}}, "roc": {"5": {"mean": 70.0725712631455, "n": 57}, "20": {"mean": 72.4289867053143, "n": 57}, "50": {"mean": 73.78242018241018, "n": 57}, "100": {"mean": 75.0868436876516, "n": 57}, "300": {"mean": 75.95334920121634, "n": 57}, "1000": {"mean": 75.3522441175152, "n": 57}}}, "centroid": {"ap": {"5": {"mean": 33.596489925706116, "n": 57}, "20": {"mean": 33.596489925706116, "n": 57}, "50": {"mean": 33.596489925706116, "n": 57}, "100": {"mean": 33.596489925706116, "n": 57}, "300": {"mean": 33.596489925706116, "n": 57}, "1000": {"mean": 33.596489925706116, "n": 57}}, "roc": {"5": {"mean": 72.4018576952523, "n": 57}, "20": {"mean": 72.4018576952523, "n": 57}, "50": {"mean": 72.4018576952523, "n": 57}, "100": {"mean": 72.4018576952523, "n": 57}, "300": {"mean": 72.4018576952523, "n": 57}, "1000": {"mean": 72.4018576952523, "n": 57}}}}}, "schedulers_lite": {"semi": {"linear": {"official_ap": {"mean": 58.78652527643486, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 82.19318120858792, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}, "quadratic": {"official_ap": {"mean": 59.7053398781685, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 82.51241067764856, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}, "sigmoid": {"official_ap": {"mean": 58.62679718480839, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 82.21983396457794, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}, "exponential": {"official_ap": {"mean": 60.555817878639125, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 83.2469608882515, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}, "cosine-official": {"official_ap": {"mean": 46.99425627606913, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 74.79150152051922, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}, "cosine-fixed": {"official_ap": {"mean": 54.00364108639194, "n": 57}, "centroid_ap": {"mean": 47.329177142272584, "n": 57}, "official_roc": {"mean": 80.0226993992392, "n": 57}, "centroid_roc": {"mean": 74.7881874173963, "n": 57}}}, "unsup": {"linear": {"official_ap": {"mean": 26.521725460096498, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 73.02735377807095, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}, "quadratic": {"official_ap": {"mean": 26.57748313070465, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 73.02280010139243, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}, "sigmoid": {"official_ap": {"mean": 27.57110584741437, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 73.96247639633557, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}, "exponential": {"official_ap": {"mean": 27.044204293856644, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 72.74546451284398, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}, "cosine-official": {"official_ap": {"mean": 33.25455409052637, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 72.38635236500349, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}, "cosine-fixed": {"official_ap": {"mean": 33.40412087945894, "n": 57}, "centroid_ap": {"mean": 33.596489925706116, "n": 57}, "official_roc": {"mean": 75.88477371380355, "n": 57}, "centroid_roc": {"mean": 72.4018576952523, "n": 57}}}}, "strided_check": {"n_files": 57, "ap_strided": 33.85562701209851, "ap_full": 33.86665873664729, "roc_strided": 74.57405312455982, "roc_full": 74.57954197055956, "max_abs_ap_diff": 1.073135570303556, "mean_abs_ap_diff": 0.11750650660546628, "max_abs_roc_diff": 0.7045230379033427, "speedup": 6.355890714469994}, "per_step_semi": {"t": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], "n_datasets": 57, "step": [58.296, 58.325, 58.226, 58.152, 58.104, 57.886, 57.69, 57.293, 57.082, 56.958, 56.988, 56.64, 56.445, 56.175, 55.671, 55.663, 55.182, 55.375, 55.046, 54.409, 54.277, 54.339, 53.938, 53.784, 53.208, 53.137, 52.556, 52.294, 51.874, 51.498, 51.091, 50.522, 50.082, 49.63, 49.254, 48.998, 48.692, 48.38, 48.187, 48.031, 47.83, 47.813, 47.406, 47.922, 47.461, 47.764, 47.452, 47.348, 47.851], "cum": [58.296, 58.42, 58.473, 58.492, 58.535, 58.549, 58.555, 58.577, 58.562, 58.579, 58.612, 58.616, 58.646, 58.687, 58.696, 58.755, 58.771, 58.797, 58.854, 58.874, 58.918, 58.981, 59.015, 59.056, 59.08, 59.113, 59.142, 59.153, 59.171, 59.22, 59.257, 59.294, 59.315, 59.314, 59.315, 59.305, 59.293, 59.269, 59.256, 59.255, 59.187, 59.159, 59.118, 59.123, 59.093, 59.098, 59.048, 58.972, 58.892], "step_roc": [81.827, 81.844, 81.795, 81.626, 81.559, 81.504, 81.194, 80.968, 80.96, 80.858, 80.842, 80.451, 80.484, 80.174, 79.845, 80.064, 79.598, 79.704, 79.516, 79.29, 79.074, 79.183, 78.995, 78.875, 78.793, 78.538, 78.227, 78.274, 77.942, 78.161, 77.989, 77.633, 77.326, 77.173, 76.76, 76.774, 76.465, 76.444, 76.448, 76.592, 76.563, 76.323, 76.435, 76.644, 76.747, 76.843, 76.275, 76.357, 76.554], "cum_roc": [81.827, 81.913, 82.0, 82.073, 82.085, 82.119, 82.095, 82.086, 82.084, 82.131, 82.18, 82.152, 82.176, 82.164, 82.121, 82.168, 82.181, 82.186, 82.186, 82.166, 82.143, 82.156, 82.157, 82.149, 82.168, 82.133, 82.086, 82.073, 82.055, 82.046, 82.051, 82.045, 82.013, 81.987, 81.973, 81.956, 81.937, 81.924, 81.924, 81.937, 81.925, 81.881, 81.875, 81.865, 81.852, 81.863, 81.83, 81.807, 81.787]}, "per_step_unsup": {"t": [1, 11, 21, 31, 41, 51, 61, 72, 82, 92, 102, 112, 122, 132, 142, 152, 162, 172, 182, 193, 203, 213, 223, 233, 243, 253, 263, 273, 283, 293, 303, 314, 324, 334, 344, 354, 364, 374, 384, 394, 404, 414, 424, 434, 445, 455, 465, 475, 485, 495, 505, 515, 525, 535, 545, 555, 566, 576, 586, 596, 606, 616, 626, 636, 646, 656, 666, 676, 686, 697, 707, 717, 727, 737, 747, 757, 767, 777, 787, 797, 807, 818, 828, 838, 848, 858, 868, 878, 888, 898, 908, 918, 928, 939, 949, 959, 969, 979, 989, 999], "n_datasets": 57, "step": [28.225, 27.278, 27.192, 26.697, 25.695, 25.827, 24.644, 24.233, 24.086, 23.267, 23.592, 23.116, 23.004, 23.067, 22.033, 22.361, 21.717, 21.846, 21.647, 21.44, 21.375, 20.755, 20.916, 21.1, 20.725, 20.995, 20.796, 20.72, 21.043, 20.776, 20.997, 21.243, 21.039, 21.604, 21.919, 21.249, 21.929, 21.851, 22.224, 22.964, 22.74, 22.917, 24.344, 23.707, 23.816, 24.632, 24.699, 24.998, 25.714, 26.372, 26.745, 27.318, 27.467, 27.896, 28.261, 28.262, 28.861, 29.246, 29.645, 29.72, 29.862, 30.11, 30.549, 30.606, 30.706, 31.065, 30.636, 31.259, 31.147, 31.469, 31.161, 31.195, 31.644, 31.796, 31.713, 31.941, 31.636, 31.641, 31.717, 31.727, 31.745, 31.663, 31.868, 31.87, 31.831, 31.623, 31.741, 31.475, 31.87, 31.841, 31.601, 31.649, 31.577, 31.214, 31.567, 31.415, 31.139, 31.174, 31.171, 30.966], "cum": [28.225, 27.783, 27.729, 27.658, 27.479, 27.41, 27.316, 27.156, 26.985, 26.664, 26.542, 26.401, 26.327, 26.234, 25.98, 25.945, 25.849, 25.782, 25.717, 25.606, 25.582, 25.424, 25.414, 25.349, 25.277, 25.266, 25.229, 25.203, 25.209, 25.189, 25.173, 25.114, 25.125, 25.212, 25.315, 25.46, 25.69, 25.685, 25.959, 26.204, 26.355, 26.521, 26.708, 27.061, 27.23, 27.502, 27.623, 27.88, 28.228, 28.505, 28.853, 29.117, 29.453, 29.843, 30.085, 30.297, 30.515, 30.783, 30.948, 31.26, 31.293, 31.56, 31.711, 31.819, 31.911, 32.044, 32.1, 32.167, 32.302, 32.419, 32.462, 32.497, 32.543, 32.593, 32.64, 32.67, 32.678, 32.661, 32.65, 32.625, 32.718, 32.706, 32.712, 32.703, 32.707, 32.701, 32.703, 32.694, 32.678, 32.666, 32.662, 32.657, 32.675, 32.678, 32.669, 32.665, 32.647, 32.624, 32.622, 32.619], "step_roc": [72.417, 72.215, 72.452, 71.985, 71.319, 71.515, 70.674, 69.769, 69.684, 68.539, 68.482, 68.13, 67.01, 66.932, 66.436, 66.501, 66.469, 66.108, 65.232, 65.464, 65.079, 65.483, 65.341, 65.018, 65.023, 64.775, 64.843, 65.677, 65.202, 65.902, 65.596, 66.584, 66.338, 66.752, 67.744, 66.708, 67.385, 67.33, 68.114, 68.489, 68.564, 68.685, 68.649, 68.906, 68.636, 69.081, 69.312, 69.946, 70.136, 70.29, 70.604, 70.519, 70.849, 70.859, 71.067, 70.659, 71.063, 71.056, 71.464, 71.003, 71.669, 71.482, 71.631, 71.566, 71.62, 71.921, 71.679, 71.918, 71.664, 71.705, 71.524, 71.535, 72.068, 71.599, 71.587, 71.817, 71.58, 71.501, 71.421, 71.42, 71.382, 71.525, 71.459, 71.789, 71.407, 71.476, 71.597, 71.282, 71.741, 71.445, 71.245, 71.398, 71.292, 71.19, 71.32, 71.198, 71.338, 71.132, 71.286, 70.846], "cum_roc": [72.417, 72.44, 72.614, 72.642, 72.592, 72.65, 72.605, 72.507, 72.419, 72.278, 72.196, 72.034, 71.937, 71.816, 71.678, 71.572, 71.527, 71.482, 71.415, 71.448, 71.416, 71.428, 71.518, 71.584, 71.643, 71.714, 71.801, 71.884, 71.989, 72.112, 72.176, 72.286, 72.392, 72.504, 72.647, 72.724, 72.852, 72.967, 73.073, 73.263, 73.363, 73.472, 73.639, 73.757, 73.808, 73.925, 73.977, 74.094, 74.179, 74.258, 74.343, 74.389, 74.435, 74.489, 74.518, 74.52, 74.534, 74.544, 74.553, 74.561, 74.567, 74.562, 74.561, 74.535, 74.501, 74.485, 74.448, 74.411, 74.4, 74.369, 74.32, 74.283, 74.258, 74.222, 74.185, 74.151, 74.105, 74.069, 74.014, 73.967, 73.922, 73.875, 73.834, 73.801, 73.766, 73.736, 73.711, 73.671, 73.646, 73.608, 73.582, 73.551, 73.527, 73.506, 73.477, 73.455, 73.427, 73.401, 73.386, 73.359]}, "protocol_effect": {"knn_semi_ap": {"dte": {"mean": 56.358723909572674, "n_datasets": 57, "n_seeds": 3}, "repo": {"mean": 55.963590282493826, "n_datasets": 57, "n_seeds": 3}}, "ddae_semi_ap": {"dte": {"mean": 59.448826082023984, "n_datasets": 57, "n_seeds": 1}, "repo": {"mean": 57.84764172032651, "n_datasets": 57, "n_seeds": 1}}, "knn_semi_roc": {"dte": {"mean": 80.84568644533151, "n_datasets": 57, "n_seeds": 3}, "repo": {"mean": 81.7166065684251, "n_datasets": 57, "n_seeds": 3}}, "ddae_semi_roc": {"dte": {"mean": 82.17383932643051, "n_datasets": 57, "n_seeds": 1}, "repo": {"mean": 82.96278557699453, "n_datasets": 57, "n_seeds": 1}}, "knn_unsup_ap": {"dte": {"mean": 27.67279822018844, "n_datasets": 57, "n_seeds": 3}, "repo": {"mean": 27.68354725777881, "n_datasets": 57, "n_seeds": 3}}, "ddae_unsup_ap": {"dte": {"mean": 32.66758812958336, "n_datasets": 57, "n_seeds": 1}, "repo": {"mean": 33.206647168400515, "n_datasets": 57, "n_seeds": 1}}, "knn_unsup_roc": {"dte": {"mean": 70.6015051444661, "n_datasets": 57, "n_seeds": 3}, "repo": {"mean": 71.11933524606512, "n_datasets": 57, "n_seeds": 3}}, "ddae_unsup_roc": {"dte": {"mean": 73.99351161673768, "n_datasets": 57, "n_seeds": 1}, "repo": {"mean": 73.98816693913754, "n_datasets": 57, "n_seeds": 1}}}, "trimming_lite": {"q0.1_T1000_official_ap": {"base": {"mean": 33.85562701209851, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 34.38245046229439, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T1000_official_roc": {"base": {"mean": 74.57405312455981, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 74.92789591927173, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T1000_featnorm_ap": {"base": {"mean": 33.45824457760342, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 34.54797454851464, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T1000_featnorm_roc": {"base": {"mean": 75.3522441175152, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 75.37429071655644, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T50_official_ap": {"base": {"mean": 26.079420698632866, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 34.193260083418735, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T50_official_roc": {"base": {"mean": 71.82984408141115, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 74.28988859367709, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T50_featnorm_ap": {"base": {"mean": 28.261071462458005, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 33.47439522252666, "n_datasets": 57, "n_seeds": 1}}, "q0.1_T50_featnorm_roc": {"base": {"mean": 73.78242018241018, "n_datasets": 57, "n_seeds": 1}, "trim": {"mean": 74.57925000399891, "n_datasets": 57, "n_seeds": 1}}}, "seed_ensemble_semi": {"n_datasets": 35, "single": 49.227548006699706, "ens": 49.517207109966115, "wins": 29, "losses": 6}, "multiT": {"semi": {"5": {"ap": 56.691758191236964, "roc": 81.15039489813518, "n": 57}, "20": {"ap": 59.95321562354461, "roc": 82.76876878187821, "n": 57}, "50": {"ap": 59.767423118307754, "roc": 82.64487258170205, "n": 57}, "100": {"ap": 58.78652527643486, "roc": 82.19318120858792, "n": 57}, "300": {"ap": 55.28354575310154, "roc": 80.79199609618587, "n": 57}, "1000": {"ap": 51.48797709260087, "roc": 78.12044461462114, "n": 57}, "5+20": {"ap": 59.19419647668453, "roc": 82.59381616254458, "n": 57}, "5+50": {"ap": 59.0087388677622, "roc": 82.54737720638359, "n": 57}, "5+100": {"ap": 58.66666289643546, "roc": 82.40020428365206, "n": 57}, "5+300": {"ap": 57.39362735667095, "roc": 81.95148385634441, "n": 57}, "5+1000": {"ap": 56.00677056816604, "roc": 80.98953551970781, "n": 57}, "20+50": {"ap": 60.26107468146248, "roc": 82.95064414375663, "n": 57}, "20+100": {"ap": 60.07624094255548, "roc": 82.85123269071237, "n": 57}, "20+300": {"ap": 58.87342990299129, "roc": 82.52017440138353, "n": 57}, "20+1000": {"ap": 57.41225827514872, "roc": 81.63245684159023, "n": 57}, "50+100": {"ap": 59.59257910377781, "roc": 82.56853835956059, "n": 57}, "50+300": {"ap": 58.38912591303467, "roc": 82.19469648506718, "n": 57}, "50+1000": {"ap": 56.98286124449449, "roc": 81.30157573841554, "n": 57}, "100+300": {"ap": 57.55199890352647, "roc": 81.74104449368696, "n": 57}, "100+1000": {"ap": 56.1971730403464, "roc": 80.85968013167582, "n": 57}, "300+1000": {"ap": 53.60684470104805, "roc": 79.65408179162, "n": 57}, "20+50+100": {"ap": 60.18983570991001, "roc": 82.87563867042648, "n": 57}, "50+300+1000": {"ap": 56.66477606538718, "roc": 81.2258336116373, "n": 57}, "5+20+50+100+300+1000": {"ap": 58.672448599337564, "roc": 82.43411357510146, "n": 57}}, "unsup": {"5": {"ap": 24.138287213271028, "roc": 68.40167269634107, "n": 57}, "20": {"ap": 25.811395672573656, "roc": 70.90597515213577, "n": 57}, "50": {"ap": 26.079420698632862, "roc": 71.82984408141115, "n": 57}, "100": {"ap": 26.521725460096498, "roc": 73.02735377807095, "n": 57}, "300": {"ap": 30.831146498683697, "roc": 75.5940686614481, "n": 57}, "1000": {"ap": 33.85562701209851, "roc": 74.57405312455981, "n": 57}, "5+20": {"ap": 25.247032548446985, "roc": 70.81268138703018, "n": 57}, "5+50": {"ap": 25.228876093300766, "roc": 71.43703338763937, "n": 57}, "5+100": {"ap": 25.469955465869, "roc": 72.23202254619666, "n": 57}, "5+300": {"ap": 27.86150207555528, "roc": 73.84235945365003, "n": 57}, "5+1000": {"ap": 29.104682523373185, "roc": 73.77084954815747, "n": 57}, "20+50": {"ap": 25.888738316904178, "roc": 71.96333132949393, "n": 57}, "20+100": {"ap": 26.197381070147916, "roc": 72.84263486754715, "n": 57}, "20+300": {"ap": 29.005245506922535, "roc": 74.77128047664462, "n": 57}, "20+1000": {"ap": 30.576619052033926, "roc": 74.87281132777736, "n": 57}, "50+100": {"ap": 26.25945525495538, "roc": 72.8012268654367, "n": 57}, "50+300": {"ap": 28.4717984691214, "roc": 74.85185972002895, "n": 57}, "50+1000": {"ap": 30.227427018548212, "roc": 75.09960898115907, "n": 57}, "100+300": {"ap": 28.172752446742827, "roc": 74.98345890325736, "n": 57}, "100+1000": {"ap": 29.51856287873174, "roc": 75.20908279938176, "n": 57}, "300+1000": {"ap": 32.36308793680472, "roc": 75.49582727793187, "n": 57}, "20+50+100": {"ap": 26.200810995827503, "roc": 72.77763470433888, "n": 57}, "50+300+1000": {"ap": 30.342076561833107, "roc": 75.57794154959196, "n": 57}, "5+20+50+100+300+1000": {"ap": 28.608391125640626, "roc": 74.8412742147875, "n": 57}}}}, "meta": {"date": "2026-11-05"}, "board": {"semi_PR": [{"label": "DDAE（論文 Table 1）", "value": 61.36, "kind": "paper", "note": "論文數值，非逐資料集"}, {"label": "DDAE（本復現）", "value": 59.39, "rank": 6.29, "kind": "ours"}, {"label": "DTE-NP", "value": 57.13, "rank": 7.01, "kind": "base"}, {"label": "kNN", "value": 56.21, "rank": 8.54, "kind": "base"}, {"label": "ICL", "value": 55.68, "rank": 8.88, "kind": "base"}, {"label": "DTE-IG", "value": 54.49, "rank": 11.63, "kind": "base"}, {"label": "DDPM", "value": 52.41, "rank": 11.33, "kind": "base"}, {"label": "LOF", "value": 52.07, "rank": 10.79, "kind": "base"}, {"label": "DTE-C", "value": 52.02, "rank": 10.93, "kind": "base"}, {"label": "SLAD", "value": 51.84, "rank": 10.84, "kind": "base"}, {"label": "OCSVM", "value": 50.41, "rank": 11.53, "kind": "base"}, {"label": "CBLOF", "value": 49.86, "rank": 11.69, "kind": "base"}, {"label": "VAE", "value": 47.26, "rank": 15.52, "kind": "base"}, {"label": "到均值距離 ‖x−μ‖²（零訓練）", "value": 47.26, "rank": 15.55, "kind": "ref"}, {"label": "PCA", "value": 46.98, "rank": 15.94, "kind": "base"}, {"label": "FeatureBagging", "value": 46.95, "rank": 12.04, "kind": "base"}, {"label": "DeepSVDD", "value": 44.39, "rank": 17.11, "kind": "base"}, {"label": "GOAD", "value": 43.99, "rank": 16.79, "kind": "base"}, {"label": "MCD", "value": 43.93, "rank": 16.25, "kind": "base"}, {"label": "IForest", "value": 43.81, "rank": 15.75, "kind": "base"}, {"label": "PlanarFlow", "value": 43.36, "rank": 17.1, "kind": "base"}, {"label": "HBOS", "value": 41.88, "rank": 17.11, "kind": "base"}, {"label": "GANomaly", "value": 41.87, "rank": 16.62, "kind": "base"}, {"label": "ECOD", "value": 40.11, "rank": 19.36, "kind": "base"}, {"label": "COPOD", "value": 38.8, "rank": 19.83, "kind": "base"}, {"label": "LODA", "value": 38.3, "rank": 20.43, "kind": "base"}, {"label": "DIF", "value": 37.03, "rank": 19.94, "kind": "base"}, {"label": "DAGMM", "value": 35.63, "rank": 21.54, "kind": "base"}, {"label": "DROCC", "value": 33.43, "rank": 19.68, "kind": "base"}], "semi_ROC": [{"label": "DDAE（論文 Table 1）", "value": 83.17, "kind": "paper", "note": "論文數值，非逐資料集"}, {"label": "DDAE（本復現）", "value": 82.36, "rank": 6.0, "kind": "ours"}, {"label": "DTE-NP", "value": 81.49, "rank": 6.66, "kind": "base"}, {"label": "kNN", "value": 80.86, "rank": 7.86, "kind": "base"}, {"label": "DTE-C", "value": 80.37, "rank": 9.64, "kind": "base"}, {"label": "ICL", "value": 79.35, "rank": 9.48, "kind": "base"}, {"label": "LOF", "value": 78.53, "rank": 10.6, "kind": "base"}, {"label": "CBLOF", "value": 78.1, "rank": 11.11, "kind": "base"}, {"label": "DDPM", "value": 77.92, "rank": 12.05, "kind": "base"}, {"label": "DTE-IG", "value": 77.85, "rank": 13.24, "kind": "base"}, {"label": "SLAD", "value": 77.4, "rank": 11.32, "kind": "base"}, {"label": "FeatureBagging", "value": 76.96, "rank": 11.51, "kind": "base"}, {"label": "OCSVM", "value": 76.55, "rank": 11.59, "kind": "base"}, {"label": "IForest", "value": 75.75, "rank": 14.39, "kind": "base"}, {"label": "MCD", "value": 75.12, "rank": 14.73, "kind": "base"}, {"label": "VAE", "value": 74.71, "rank": 15.02, "kind": "base"}, {"label": "到均值距離 ‖x−μ‖²（零訓練）", "value": 74.36, "rank": 15.41, "kind": "ref"}, {"label": "PCA", "value": 74.03, "rank": 15.93, "kind": "base"}, {"label": "PlanarFlow", "value": 73.2, "rank": 17.38, "kind": "base"}, {"label": "HBOS", "value": 72.68, "rank": 16.76, "kind": "base"}, {"label": "GANomaly", "value": 70.89, "rank": 16.75, "kind": "base"}, {"label": "DIF", "value": 70.24, "rank": 18.25, "kind": "base"}, {"label": "COPOD", "value": 68.87, "rank": 19.04, "kind": "base"}, {"label": "GOAD", "value": 68.82, "rank": 17.97, "kind": "base"}, {"label": "ECOD", "value": 68.78, "rank": 19.55, "kind": "base"}, {"label": "DeepSVDD", "value": 67.89, "rank": 19.33, "kind": "base"}, {"label": "LODA", "value": 67.29, "rank": 21.28, "kind": "base"}, {"label": "DAGMM", "value": 65.05, "rank": 22.37, "kind": "base"}, {"label": "DROCC", "value": 60.3, "rank": 20.77, "kind": "base"}], "unsup_PR": [{"label": "MCD", "value": 33.7, "rank": 11.71, "kind": "base"}, {"label": "IForest", "value": 33.58, "rank": 10.79, "kind": "base"}, {"label": "DDAE（本復現）", "value": 33.06, "rank": 10.04, "kind": "ours"}, {"label": "PCA", "value": 32.81, "rank": 12.55, "kind": "base"}, {"label": "DDAE（論文 Table 1）", "value": 32.77, "kind": "paper", "note": "論文數值，非逐資料集"}, {"label": "到均值距離 ‖x−μ‖²（零訓練）", "value": 32.7, "rank": 12.56, "kind": "ref"}, {"label": "VAE", "value": 32.56, "rank": 12.41, "kind": "base"}, {"label": "OCSVM", "value": 32.43, "rank": 11.54, "kind": "base"}, {"label": "CBLOF", "value": 31.79, "rank": 9.85, "kind": "base"}, {"label": "HBOS", "value": 30.78, "rank": 12.16, "kind": "base"}, {"label": "kNN", "value": 30.77, "rank": 9.81, "kind": "base"}, {"label": "DDPM", "value": 30.09, "rank": 13.46, "kind": "base"}, {"label": "ECOD", "value": 29.61, "rank": 14.33, "kind": "base"}, {"label": "DTE-NP", "value": 29.47, "rank": 10.78, "kind": "base"}, {"label": "COPOD", "value": 28.81, "rank": 14.75, "kind": "base"}, {"label": "DTE-C", "value": 28.79, "rank": 12.87, "kind": "base"}, {"label": "GOAD", "value": 28.46, "rank": 14.48, "kind": "base"}, {"label": "PlanarFlow", "value": 28.29, "rank": 14.38, "kind": "base"}, {"label": "GANomaly", "value": 28.05, "rank": 13.05, "kind": "base"}, {"label": "LODA", "value": 25.97, "rank": 17.26, "kind": "base"}, {"label": "SLAD", "value": 24.26, "rank": 16.05, "kind": "base"}, {"label": "DTE-IG", "value": 21.62, "rank": 16.64, "kind": "base"}, {"label": "DROCC", "value": 19.86, "rank": 18.76, "kind": "base"}, {"label": "DAGMM", "value": 19.83, "rank": 20.06, "kind": "base"}, {"label": "ICL", "value": 18.53, "rank": 18.17, "kind": "base"}, {"label": "LOF", "value": 18.14, "rank": 17.02, "kind": "base"}, {"label": "FeatureBagging", "value": 17.85, "rank": 16.83, "kind": "base"}, {"label": "DeepSVDD", "value": 16.99, "rank": 19.54, "kind": "base"}, {"label": "DIF", "value": 11.19, "rank": 24.12, "kind": "base"}], "unsup_ROC": [{"label": "MCD", "value": 74.8, "rank": 10.01, "kind": "base"}, {"label": "DDAE（論文 Table 1）", "value": 74.08, "kind": "paper", "note": "論文數值，非逐資料集"}, {"label": "DDAE（本復現）", "value": 73.95, "rank": 8.83, "kind": "ours"}, {"label": "IForest", "value": 73.74, "rank": 10.48, "kind": "base"}, {"label": "CBLOF", "value": 73.11, "rank": 9.72, "kind": "base"}, {"label": "kNN", "value": 72.81, "rank": 8.79, "kind": "base"}, {"label": "DTE-C", "value": 72.76, "rank": 11.92, "kind": "base"}, {"label": "VAE", "value": 72.54, "rank": 12.0, "kind": "base"}, {"label": "OCSVM", "value": 72.51, "rank": 11.19, "kind": "base"}, {"label": "DTE-NP", "value": 72.15, "rank": 9.44, "kind": "base"}, {"label": "到均值距離 ‖x−μ‖²（零訓練）", "value": 71.95, "rank": 12.82, "kind": "ref"}, {"label": "PCA", "value": 71.75, "rank": 12.75, "kind": "base"}, {"label": "HBOS", "value": 71.45, "rank": 12.68, "kind": "base"}, {"label": "DDPM", "value": 70.01, "rank": 13.75, "kind": "base"}, {"label": "PlanarFlow", "value": 69.64, "rank": 15.32, "kind": "base"}, {"label": "COPOD", "value": 69.16, "rank": 13.75, "kind": "base"}, {"label": "ECOD", "value": 68.89, "rank": 15.06, "kind": "base"}, {"label": "GANomaly", "value": 68.25, "rank": 14.25, "kind": "base"}, {"label": "SLAD", "value": 66.6, "rank": 15.75, "kind": "base"}, {"label": "DTE-IG", "value": 65.95, "rank": 17.37, "kind": "base"}, {"label": "ICL", "value": 64.32, "rank": 17.07, "kind": "base"}, {"label": "GOAD", "value": 62.72, "rank": 16.48, "kind": "base"}, {"label": "LODA", "value": 62.71, "rank": 19.28, "kind": "base"}, {"label": "DAGMM", "value": 61.37, "rank": 20.53, "kind": "base"}, {"label": "LOF", "value": 61.07, "rank": 16.28, "kind": "base"}, {"label": "FeatureBagging", "value": 60.82, "rank": 16.18, "kind": "base"}, {"label": "DROCC", "value": 59.95, "rank": 19.42, "kind": "base"}, {"label": "DeepSVDD", "value": 54.33, "rank": 21.19, "kind": "base"}, {"label": "DIF", "value": 49.99, "rank": 23.69, "kind": "base"}]}, "scatter": {"unsup_PR": [{"label": "aloi", "ddae": 3.816040000958892, "centroid": 3.700332449373674, "knn": 4.76, "dtenp": 5.55}, {"label": "amazon", "ddae": 6.101056838627358, "centroid": 5.683827901974553, "knn": 6.22, "dtenp": 6.22}, {"label": "annthyroid", "ddae": 19.721230731859176, "centroid": 19.18990572433104, "knn": 22.41, "dtenp": 22.82}, {"label": "backdoor", "ddae": 53.799304281069176, "centroid": 52.81792774228928, "knn": 47.92, "dtenp": 47.29}, {"label": "breastw", "ddae": 96.05351307098763, "centroid": 95.81338175835246, "knn": 93.2, "dtenp": 92.09}, {"label": "campaign", "ddae": 29.27092446508162, "centroid": 28.488357900354988, "knn": 28.91, "dtenp": 28.05}, {"label": "cardio", "ddae": 55.02984427673341, "centroid": 60.71502791087374, "knn": 40.17, "dtenp": 37.62}, {"label": "cardiotocography", "ddae": 42.17102108615646, "centroid": 47.48123515195076, "knn": 32.37, "dtenp": 31.16}, {"label": "celeba", "ddae": 8.444937593532856, "centroid": 10.883400122488618, "knn": 6.07, "dtenp": 5.19}, {"label": "census", "ddae": 8.576357258533106, "centroid": 8.534202940263294, "knn": 8.82, "dtenp": 9.0}, {"label": "cover", "ddae": 8.13025500437031, "centroid": 7.389684753035243, "knn": 5.44, "dtenp": 4.78}, {"label": "donors", "ddae": 15.74636421822612, "centroid": 16.383421425614785, "knn": 18.21, "dtenp": 18.83}, {"label": "fault", "ddae": 39.926245692259336, "centroid": 33.886666219606425, "knn": 52.21, "dtenp": 53.23}, {"label": "fraud", "ddae": 14.49149963700702, "centroid": 14.701746372628728, "knn": 16.86, "dtenp": 13.68}, {"label": "glass", "ddae": 10.632289978145538, "centroid": 10.546554385745596, "knn": 16.74, "dtenp": 20.57}, {"label": "hepatitis", "ddae": 30.933980991710477, "centroid": 33.82361348680989, "knn": 25.17, "dtenp": 23.82}, {"label": "http", "ddae": 32.51829373877269, "centroid": 48.15204859611034, "knn": 0.98, "dtenp": 2.41}, {"label": "imdb", "ddae": 4.666012258024884, "centroid": 4.587691072699112, "knn": 4.67, "dtenp": 4.69}, {"label": "internetads", "ddae": 32.0274166705262, "centroid": 29.55046102282077, "knn": 29.64, "dtenp": 29.01}, {"label": "ionosphere", "ddae": 83.5136665128139, "centroid": 73.34312986799922, "knn": 91.09, "dtenp": 92.04}, {"label": "landsat", "ddae": 17.27223722837877, "centroid": 16.24648454617025, "knn": 25.75, "dtenp": 25.45}, {"label": "letter", "ddae": 14.151639176278389, "centroid": 7.693131761589957, "knn": 20.31, "dtenp": 25.53}, {"label": "lymphography", "ddae": 83.69047619047619, "centroid": 93.65079365079366, "knn": 89.44, "dtenp": 80.51}, {"label": "magic.gamma", "ddae": 62.270319819731206, "centroid": 59.134190667967935, "knn": 72.35, "dtenp": 72.98}, {"label": "mammography", "ddae": 19.41117688481769, "centroid": 19.77942197998285, "knn": 18.06, "dtenp": 17.45}, {"label": "mnist", "ddae": 39.4149628272796, "centroid": 38.140875372556, "knn": 40.87, "dtenp": 39.99}, {"label": "musk", "ddae": 98.9738697904885, "centroid": 99.97899534589328, "knn": 70.81, "dtenp": 43.36}, {"label": "optdigits", "ddae": 2.898074583061653, "centroid": 2.6789026051024485, "knn": 2.18, "dtenp": 2.14}, {"label": "pageblocks", "ddae": 53.07273884517224, "centroid": 51.20093762838975, "knn": 55.58, "dtenp": 52.96}, {"label": "pendigits", "ddae": 23.57240064268584, "centroid": 22.266168585435626, "knn": 9.95, "dtenp": 8.87}, {"label": "pima", "ddae": 48.17570876497359, "centroid": 48.213575682247146, "knn": 52.99, "dtenp": 52.83}, {"label": "satellite", "ddae": 64.94326950348085, "centroid": 60.353807524967046, "knn": 58.16, "dtenp": 56.29}, {"label": "satimage-2", "ddae": 94.8263015414115, "centroid": 87.23536696864487, "knn": 68.98, "dtenp": 50.73}, {"label": "shuttle", "ddae": 90.48087253534185, "centroid": 91.54806509245287, "knn": 19.31, "dtenp": 18.65}, {"label": "skin", "ddae": 21.08507233276053, "centroid": 19.368372851591324, "knn": 29.0, "dtenp": 28.99}, {"label": "smtp", "ddae": 38.49045003094829, "centroid": 36.80394541900387, "knn": 41.54, "dtenp": 41.07}, {"label": "spambase", "ddae": 41.01834361094288, "centroid": 40.96437650525897, "knn": 41.53, "dtenp": 40.69}, {"label": "speech", "ddae": 1.9148494219079852, "centroid": 1.8434957675819847, "knn": 1.85, "dtenp": 1.88}, {"label": "stamps", "ddae": 33.78794871868778, "centroid": 34.404309609154005, "knn": 31.69, "dtenp": 27.25}, {"label": "thyroid", "ddae": 36.715670020259054, "centroid": 35.291423408185004, "knn": 39.22, "dtenp": 35.98}, {"label": "vertebral", "ddae": 9.511408350829806, "centroid": 10.130260458369994, "knn": 9.51, "dtenp": 9.82}, {"label": "vowels", "ddae": 18.370981300355023, "centroid": 7.041257255803867, "knn": 44.32, "dtenp": 50.44}, {"label": "waveform", "ddae": 6.109340989091762, "centroid": 4.408674504844382, "knn": 13.28, "dtenp": 10.93}, {"label": "wbc", "ddae": 91.91392182696528, "centroid": 92.01767676767676, "knn": 74.27, "dtenp": 72.17}, {"label": "wdbc", "ddae": 51.991822133519086, "centroid": 56.541115640540205, "knn": 52.13, "dtenp": 46.51}, {"label": "wilt", "ddae": 3.6423603999815786, "centroid": 3.6271029728913, "knn": 4.92, "dtenp": 5.35}, {"label": "wine", "ddae": 21.48466267546604, "centroid": 25.08022116405071, "knn": 8.05, "dtenp": 7.37}, {"label": "wpbc", "ddae": 22.473426362127014, "centroid": 22.473171952067748, "knn": 23.44, "dtenp": 22.72}, {"label": "yeast", "ddae": 29.4177040118239, "centroid": 29.626577249863377, "knn": 29.36, "dtenp": 29.45}, {"label": "yelp", "ddae": 7.820806176702831, "centroid": 6.911550574571886, "knn": 8.27, "dtenp": 8.5}, {"label": "MNIST-C", "ddae": 18.11606823373888, "centroid": 17.196946930796134, "knn": 19.06, "dtenp": 19.22}, {"label": "FashionMNIST", "ddae": 32.694066126379305, "centroid": 32.280055150932675, "knn": 34.62, "dtenp": 33.86}, {"label": "CIFAR10", "ddae": 10.482196023295767, "centroid": 10.069150070722207, "knn": 10.23, "dtenp": 10.36}, {"label": "SVHN", "ddae": 7.985636413034772, "centroid": 7.7570102767037, "knn": 7.94, "dtenp": 8.01}, {"label": "MVTec-AD", "ddae": 55.55090155365949, "centroid": 53.73466775571066, "knn": 58.02, "dtenp": 57.75}, {"label": "20news", "ddae": 7.463844901661381, "centroid": 6.442576789422944, "knn": 6.9, "dtenp": 7.16}, {"label": "agnews", "ddae": 7.711211182808146, "centroid": 6.105119330661412, "knn": 8.16, "dtenp": 8.45}], "semi_PR": [{"label": "aloi", "ddae": 5.9424509849168405, "centroid": 6.5374516457431895, "knn": 6.02, "dtenp": 6.05}, {"label": "amazon", "ddae": 12.07230188794168, "centroid": 10.721574080195406, "knn": 11.69, "dtenp": 11.73}, {"label": "annthyroid", "ddae": 68.44279311240875, "centroid": 56.74025686748918, "knn": 68.07, "dtenp": 68.15}, {"label": "backdoor", "ddae": 71.21541744955823, "centroid": 7.973000143179286, "knn": 46.54, "dtenp": 45.7}, {"label": "breastw", "ddae": 99.2301083670477, "centroid": 99.172159432134, "knn": 98.92, "dtenp": 99.19}, {"label": "campaign", "ddae": 51.20084762009584, "centroid": 48.84305802363161, "knn": 49.04, "dtenp": 49.95}, {"label": "cardio", "ddae": 70.02739762959632, "centroid": 86.2495989145343, "knn": 77.22, "dtenp": 77.41}, {"label": "cardiotocography", "ddae": 51.18306500893361, "centroid": 69.68945644761335, "knn": 57.43, "dtenp": 58.68}, {"label": "celeba", "ddae": 9.413252475674796, "centroid": 20.949247690125524, "knn": 11.92, "dtenp": 10.65}, {"label": "census", "ddae": 16.9144253359648, "centroid": 19.82451522314585, "knn": 21.68, "dtenp": 21.05}, {"label": "cover", "ddae": 73.47536230093321, "centroid": 16.046348368122885, "knn": 55.79, "dtenp": 59.97}, {"label": "donors", "ddae": 76.99233935384731, "centroid": 36.04083123035869, "knn": 89.09, "dtenp": 85.55}, {"label": "fault", "ddae": 62.14562397839502, "centroid": 60.35061137937448, "knn": 61.98, "dtenp": 62.17}, {"label": "fraud", "ddae": 51.62904538043245, "centroid": 28.697099844861675, "knn": 38.68, "dtenp": 42.1}, {"label": "glass", "ddae": 77.9758904323496, "centroid": 21.68570561975167, "knn": 42.32, "dtenp": 37.38}, {"label": "hepatitis", "ddae": 99.68732791587558, "centroid": 66.18411797763653, "knn": 90.31, "dtenp": 82.32}, {"label": "http", "ddae": 91.08541739002912, "centroid": 90.75396785029452, "knn": 100.0, "dtenp": 97.1}, {"label": "imdb", "ddae": 8.901647688487603, "centroid": 8.71123771078513, "knn": 8.92, "dtenp": 8.97}, {"label": "internetads", "ddae": 74.61406398382869, "centroid": 46.975460408325375, "knn": 49.22, "dtenp": 51.3}, {"label": "ionosphere", "ddae": 98.53264975678007, "centroid": 91.3453929843006, "knn": 97.95, "dtenp": 98.22}, {"label": "landsat", "ddae": 49.9291315705576, "centroid": 32.71361192439453, "knn": 54.85, "dtenp": 54.52}, {"label": "letter", "ddae": 10.785681157770858, "centroid": 8.003261137666339, "knn": 8.7, "dtenp": 8.57}, {"label": "lymphography", "ddae": 100.0, "centroid": 98.69842406317888, "knn": 99.17, "dtenp": 99.34}, {"label": "magic.gamma", "ddae": 88.06877984938704, "centroid": 75.26548615161268, "knn": 85.86, "dtenp": 86.15}, {"label": "mammography", "ddae": 30.025526423150588, "centroid": 41.716756732096016, "knn": 41.27, "dtenp": 42.09}, {"label": "mnist", "ddae": 75.33239544313355, "centroid": 64.9889257264982, "knn": 72.72, "dtenp": 73.68}, {"label": "musk", "ddae": 100.0, "centroid": 100.0, "knn": 100.0, "dtenp": 100.0}, {"label": "optdigits", "ddae": 33.37705927150268, "centroid": 6.02197027858402, "knn": 29.11, "dtenp": 31.75}, {"label": "pageblocks", "ddae": 65.34794508203652, "centroid": 59.39025295172943, "knn": 67.6, "dtenp": 67.45}, {"label": "pendigits", "ddae": 92.18080508493092, "centroid": 39.13563140519892, "knn": 96.99, "dtenp": 91.89}, {"label": "pima", "ddae": 76.6546648451052, "centroid": 71.64665075439652, "knn": 75.37, "dtenp": 79.7}, {"label": "satellite", "ddae": 84.81791281539209, "centroid": 77.79029215929474, "knn": 86.01, "dtenp": 85.83}, {"label": "satimage-2", "ddae": 92.83287888823963, "centroid": 91.93777289565816, "knn": 96.69, "dtenp": 96.16}, {"label": "shuttle", "ddae": 99.04120818949312, "centroid": 96.2698891337712, "knn": 97.86, "dtenp": 98.14}, {"label": "skin", "ddae": 84.40552092323006, "centroid": 40.15387406151289, "knn": 98.24, "dtenp": 94.78}, {"label": "smtp", "ddae": 51.65494249584892, "centroid": 49.37786598799555, "knn": 50.53, "dtenp": 50.2}, {"label": "spambase", "ddae": 84.11263044634121, "centroid": 81.83534206493816, "knn": 83.32, "dtenp": 83.65}, {"label": "speech", "ddae": 2.9794860954938, "centroid": 2.771384847849274, "knn": 2.8, "dtenp": 3.17}, {"label": "stamps", "ddae": 85.51195942788942, "centroid": 61.21171415601716, "knn": 71.68, "dtenp": 82.47}, {"label": "thyroid", "ddae": 82.78744192594776, "centroid": 81.32826613352864, "knn": 80.94, "dtenp": 81.03}, {"label": "vertebral", "ddae": 36.45944687685543, "centroid": 18.588902555691234, "knn": 26.11, "dtenp": 25.21}, {"label": "vowels", "ddae": 35.40821352984945, "centroid": 10.445146089302972, "knn": 30.21, "dtenp": 31.59}, {"label": "waveform", "ddae": 18.46449306769681, "centroid": 8.398536211368947, "knn": 27.0, "dtenp": 27.87}, {"label": "wbc", "ddae": 97.66284396964856, "centroid": 93.5384611706575, "knn": 92.01, "dtenp": 96.1}, {"label": "wdbc", "ddae": 92.24679665401932, "centroid": 84.51892981647293, "knn": 82.03, "dtenp": 90.47}, {"label": "wilt", "ddae": 14.237444302056542, "centroid": 7.250518080622813, "knn": 12.25, "dtenp": 12.2}, {"label": "wine", "ddae": 99.84959810768558, "centroid": 71.61382048616328, "knn": 95.11, "dtenp": 96.8}, {"label": "wpbc", "ddae": 79.93770384037153, "centroid": 41.11175665772444, "knn": 46.11, "dtenp": 69.02}, {"label": "yeast", "ddae": 49.600107959085605, "centroid": 46.50083061134423, "knn": 48.26, "dtenp": 48.12}, {"label": "yelp", "ddae": 16.63147398686661, "centroid": 12.765356129017894, "knn": 16.03, "dtenp": 16.35}, {"label": "MNIST-C", "ddae": 52.0710936978905, "centroid": 40.33312166815321, "knn": 46.2, "dtenp": 47.42}, {"label": "FashionMNIST", "ddae": 62.45583189152005, "centroid": 56.157783275450285, "knn": 59.15, "dtenp": 59.79}, {"label": "CIFAR10", "ddae": 21.026904927400388, "centroid": 19.227951596317773, "knn": 19.62, "dtenp": 19.91}, {"label": "SVHN", "ddae": 16.052589595406722, "centroid": 14.86487295807376, "knn": 15.34, "dtenp": 15.53}, {"label": "MVTec-AD", "ddae": 88.32093355505698, "centroid": 71.6157179023091, "knn": 75.76, "dtenp": 82.94}, {"label": "20news", "ddae": 19.98731346219075, "centroid": 11.478262430936097, "knn": 13.47, "dtenp": 15.61}, {"label": "agnews", "ddae": 24.20653874182789, "centroid": 11.620089225523644, "knn": 16.68, "dtenp": 17.35}], "unsup_ROC": [{"label": "aloi", "ddae": 55.52993684934071, "centroid": 54.84134910639878, "knn": 61.32, "dtenp": 64.5}, {"label": "amazon", "ddae": 58.60714035087719, "centroid": 54.90996140350878, "knn": 60.27, "dtenp": 60.3}, {"label": "annthyroid", "ddae": 68.81390854441248, "centroid": 67.49721788658265, "knn": 76.05, "dtenp": 78.11}, {"label": "backdoor", "ddae": 89.94690994509556, "centroid": 89.19664852844134, "knn": 82.64, "dtenp": 80.56}, {"label": "breastw", "ddae": 97.31080452837774, "centroid": 95.81527133828388, "knn": 98.02, "dtenp": 97.62}, {"label": "campaign", "ddae": 74.96795113715989, "centroid": 73.40357987732084, "knn": 74.95, "dtenp": 74.59}, {"label": "cardio", "ddae": 93.5250160212396, "centroid": 94.91634624187492, "knn": 83.02, "dtenp": 77.67}, {"label": "cardiotocography", "ddae": 69.52325270497381, "centroid": 75.19141422559272, "knn": 50.3, "dtenp": 49.28}, {"label": "celeba", "ddae": 78.18394231235469, "centroid": 78.85942907276745, "knn": 73.58, "dtenp": 69.87}, {"label": "census", "ddae": 66.28190891452557, "centroid": 65.99454676225942, "knn": 67.08, "dtenp": 67.2}, {"label": "cover", "ddae": 93.84964782189356, "centroid": 93.36064929746482, "knn": 86.57, "dtenp": 83.81}, {"label": "donors", "ddae": 81.88068777609216, "centroid": 81.88770699521848, "knn": 82.9, "dtenp": 83.23}, {"label": "fault", "ddae": 55.08991473743913, "centroid": 48.433220368643, "knn": 71.52, "dtenp": 72.55}, {"label": "fraud", "ddae": 95.58090580235866, "centroid": 95.33220732513848, "knn": 95.5, "dtenp": 95.6}, {"label": "glass", "ddae": 75.80849141824753, "centroid": 70.85817524841916, "knn": 87.03, "dtenp": 88.13}, {"label": "hepatitis", "ddae": 72.48373517030232, "centroid": 73.97627248373517, "knn": 66.94, "dtenp": 63.1}, {"label": "http", "ddae": 99.65683419204709, "centroid": 99.62164558767536, "knn": 5.05, "dtenp": 5.06}, {"label": "imdb", "ddae": 48.84491578947368, "centroid": 47.82359649122807, "knn": 49.44, "dtenp": 49.49}, {"label": "internetads", "ddae": 66.40515884892346, "centroid": 61.45002924851716, "knn": 61.62, "dtenp": 63.42}, {"label": "ionosphere", "ddae": 86.33156966490299, "centroid": 78.25279247501469, "knn": 92.18, "dtenp": 92.4}, {"label": "landsat", "ddae": 39.65924105487367, "centroid": 36.38693875742554, "knn": 61.44, "dtenp": 60.2}, {"label": "letter", "ddae": 69.8531111111111, "centroid": 52.40311111111112, "knn": 81.21, "dtenp": 85.0}, {"label": "lymphography", "ddae": 99.49139280125196, "centroid": 99.68701095461658, "knn": 99.51, "dtenp": 98.89}, {"label": "magic.gamma", "ddae": 69.2845916098003, "centroid": 66.86801735743059, "knn": 79.5, "dtenp": 80.07}, {"label": "mammography", "ddae": 88.17668903771623, "centroid": 88.71026087038172, "knn": 85.17, "dtenp": 84.86}, {"label": "mnist", "ddae": 86.14691335030318, "centroid": 84.8544801087174, "knn": 86.66, "dtenp": 85.27}, {"label": "musk", "ddae": 99.9692865793942, "centroid": 99.99930460179762, "knn": 96.42, "dtenp": 88.17}, {"label": "optdigits", "ddae": 55.10514541387025, "centroid": 51.38461201035224, "knn": 39.52, "dtenp": 38.61}, {"label": "pageblocks", "ddae": 91.4566342613228, "centroid": 90.53173675777909, "knn": 91.94, "dtenp": 90.64}, {"label": "pendigits", "ddae": 94.2858906889291, "centroid": 93.73894070051354, "knn": 82.81, "dtenp": 78.64}, {"label": "pima", "ddae": 66.71542288557214, "centroid": 65.70572139303482, "knn": 72.33, "dtenp": 70.71}, {"label": "satellite", "ddae": 64.00419113530148, "centroid": 60.04299289309814, "knn": 72.09, "dtenp": 70.15}, {"label": "satimage-2", "ddae": 99.3065862024906, "centroid": 97.72269345311226, "knn": 99.24, "dtenp": 97.95}, {"label": "shuttle", "ddae": 99.16246099315056, "centroid": 98.9847300844541, "knn": 73.16, "dtenp": 69.83}, {"label": "skin", "ddae": 57.43936755011685, "centroid": 52.32899434246029, "knn": 71.97, "dtenp": 71.81}, {"label": "smtp", "ddae": 80.71376342940286, "centroid": 78.86614969200868, "knn": 93.26, "dtenp": 92.97}, {"label": "spambase", "ddae": 55.12144073727833, "centroid": 55.00571483050741, "knn": 56.56, "dtenp": 54.47}, {"label": "speech", "ddae": 48.64021104201998, "centroid": 46.87062370454117, "knn": 48.0, "dtenp": 48.73}, {"label": "stamps", "ddae": 89.9850367122525, "centroid": 90.42349584159793, "knn": 86.97, "dtenp": 82.02}, {"label": "thyroid", "ddae": 95.83979985211036, "centroid": 95.49297037043532, "knn": 96.52, "dtenp": 96.43}, {"label": "vertebral", "ddae": 36.93650793650793, "centroid": 40.42857142857142, "knn": 37.9, "dtenp": 40.04}, {"label": "vowels", "ddae": 77.80132764343291, "centroid": 61.8918918918919, "knn": 95.09, "dtenp": 96.42}, {"label": "waveform", "ddae": 70.90522484794097, "centroid": 63.69079668960017, "knn": 74.97, "dtenp": 72.91}, {"label": "wbc", "ddae": 99.32707355242566, "centroid": 99.32707355242566, "knn": 98.21, "dtenp": 97.94}, {"label": "wdbc", "ddae": 98.09523809523812, "centroid": 98.65546218487395, "knn": 98.04, "dtenp": 97.49}, {"label": "wilt", "ddae": 33.47759163131286, "centroid": 32.92097181305444, "knn": 51.05, "dtenp": 55.15}, {"label": "wine", "ddae": 78.45938375350141, "centroid": 81.00840336134455, "knn": 47.04, "dtenp": 42.45}, {"label": "wpbc", "ddae": 47.978018881217416, "centroid": 47.49424639519046, "knn": 51.22, "dtenp": 50.22}, {"label": "yeast", "ddae": 39.95304225994723, "centroid": 40.0273348151468, "knn": 39.62, "dtenp": 39.98}, {"label": "yelp", "ddae": 63.85328070175439, "centroid": 59.31061052631579, "knn": 67.01, "dtenp": 67.08}, {"label": "MNIST-C", "ddae": 76.69073004385966, "centroid": 74.0476125, "knn": 78.64, "dtenp": 78.83}, {"label": "FashionMNIST", "ddae": 86.84153615520283, "centroid": 85.3296164021164, "knn": 87.51, "dtenp": 87.31}, {"label": "CIFAR10", "ddae": 66.61515082382763, "centroid": 65.93004689480354, "knn": 65.85, "dtenp": 66.0}, {"label": "SVHN", "ddae": 60.77266897874642, "centroid": 59.91465416839981, "knn": 60.36, "dtenp": 60.69}, {"label": "MVTec-AD", "ddae": 74.88426669405429, "centroid": 72.3199240376536, "knn": 76.28, "dtenp": 76.11}, {"label": "20news", "ddae": 59.10532328072287, "centroid": 54.71595982411981, "knn": 56.65, "dtenp": 56.98}, {"label": "agnews", "ddae": 64.55071578947368, "centroid": 56.59212368421053, "knn": 64.65, "dtenp": 65.22}], "semi_ROC": [{"label": "aloi", "ddae": 51.048709689855215, "centroid": 54.04310176373296, "knn": 51.04, "dtenp": 51.19}, {"label": "amazon", "ddae": 61.907793684210525, "centroid": 54.90096842105263, "knn": 60.58, "dtenp": 60.82}, {"label": "annthyroid", "ddae": 92.70738309786036, "centroid": 85.4423082757714, "knn": 92.81, "dtenp": 92.9}, {"label": "backdoor", "ddae": 95.28488289252248, "centroid": 64.66617514457452, "knn": 93.75, "dtenp": 93.31}, {"label": "breastw", "ddae": 99.35466201466956, "centroid": 99.22296688489644, "knn": 99.05, "dtenp": 99.28}, {"label": "campaign", "ddae": 78.38228659146402, "centroid": 77.06629956165345, "knn": 78.48, "dtenp": 78.79}, {"label": "cardio", "ddae": 83.86514785093986, "centroid": 96.54693855117073, "knn": 92.0, "dtenp": 91.8}, {"label": "cardiotocography", "ddae": 53.62588024501021, "centroid": 78.89482374265594, "knn": 62.11, "dtenp": 63.76}, {"label": "celeba", "ddae": 71.67995638091587, "centroid": 80.32233736711808, "knn": 73.14, "dtenp": 70.4}, {"label": "census", "ddae": 68.5981699023545, "centroid": 70.5248554223213, "knn": 72.26, "dtenp": 72.1}, {"label": "cover", "ddae": 96.6967595711507, "centroid": 94.35340267630298, "knn": 97.54, "dtenp": 97.73}, {"label": "donors", "ddae": 98.02405594762467, "centroid": 88.60445690929507, "knn": 99.49, "dtenp": 99.26}, {"label": "fault", "ddae": 58.98027102151017, "centroid": 55.869710932263374, "knn": 58.73, "dtenp": 58.64}, {"label": "fraud", "ddae": 94.9120734814733, "centroid": 95.46738355354763, "knn": 95.43, "dtenp": 95.64}, {"label": "glass", "ddae": 98.16041387089074, "centroid": 72.5318461294572, "knn": 92.04, "dtenp": 89.64}, {"label": "hepatitis", "ddae": 99.91359520923932, "centroid": 84.84226819832591, "knn": 96.46, "dtenp": 93.22}, {"label": "http", "ddae": 99.97198807639911, "centroid": 99.93847703143118, "knn": 100.0, "dtenp": 99.98}, {"label": "imdb", "ddae": 49.72730947368421, "centroid": 47.97423157894737, "knn": 50.08, "dtenp": 50.43}, {"label": "internetads", "ddae": 82.28988681504055, "centroid": 65.11621184088806, "knn": 68.08, "dtenp": 69.96}, {"label": "ionosphere", "ddae": 98.1363108057432, "centroid": 89.48190021875055, "knn": 97.44, "dtenp": 97.77}, {"label": "landsat", "ddae": 64.89203151434666, "centroid": 43.87838433540176, "knn": 68.25, "dtenp": 68.2}, {"label": "letter", "ddae": 39.44533333333334, "centroid": 30.236, "knn": 35.43, "dtenp": 34.38}, {"label": "lymphography", "ddae": 100.0, "centroid": 99.8819911812574, "knn": 99.93, "dtenp": 99.93}, {"label": "magic.gamma", "ddae": 85.07114057914445, "centroid": 70.63865505504022, "knn": 83.27, "dtenp": 83.57}, {"label": "mammography", "ddae": 83.8738185454904, "centroid": 89.56706999281619, "knn": 87.58, "dtenp": 87.62}, {"label": "mnist", "ddae": 94.2819307033158, "centroid": 90.21289895268453, "knn": 93.85, "dtenp": 94.02}, {"label": "musk", "ddae": 100.0, "centroid": 100.0, "knn": 100.0, "dtenp": 100.0}, {"label": "optdigits", "ddae": 94.62097644426898, "centroid": 58.174233451769965, "knn": 93.72, "dtenp": 94.28}, {"label": "pageblocks", "ddae": 88.81551276799127, "centroid": 86.16406005253393, "knn": 89.65, "dtenp": 89.32}, {"label": "pendigits", "ddae": 99.73971341933807, "centroid": 94.4965743223116, "knn": 99.87, "dtenp": 99.61}, {"label": "pima", "ddae": 76.67769305576718, "centroid": 73.20370285685067, "knn": 76.94, "dtenp": 81.5}, {"label": "satellite", "ddae": 80.80596556212816, "centroid": 66.63283944925851, "knn": 82.24, "dtenp": 82.11}, {"label": "satimage-2", "ddae": 99.47996422358294, "centroid": 98.17432157494864, "knn": 99.71, "dtenp": 99.67}, {"label": "shuttle", "ddae": 99.95591120175696, "centroid": 99.3543016518473, "knn": 99.91, "dtenp": 99.93}, {"label": "skin", "ddae": 95.79309824519429, "centroid": 66.04568525636655, "knn": 99.49, "dtenp": 98.86}, {"label": "smtp", "ddae": 93.99490521867408, "centroid": 81.93366548666066, "knn": 92.43, "dtenp": 92.98}, {"label": "spambase", "ddae": 84.03019711099887, "centroid": 81.39739032425872, "knn": 83.36, "dtenp": 83.74}, {"label": "speech", "ddae": 38.73391625148065, "centroid": 36.380241064081815, "knn": 36.36, "dtenp": 41.37}, {"label": "stamps", "ddae": 97.74044951360212, "centroid": 93.27530016235632, "knn": 95.89, "dtenp": 97.87}, {"label": "thyroid", "ddae": 98.6643044665462, "centroid": 98.54584363872372, "knn": 98.68, "dtenp": 98.63}, {"label": "vertebral", "ddae": 63.92021098090921, "centroid": 42.548371056424784, "knn": 57.67, "dtenp": 54.3}, {"label": "vowels", "ddae": 85.76159317211948, "centroid": 52.14509246088194, "knn": 82.21, "dtenp": 81.42}, {"label": "waveform", "ddae": 73.9773788150808, "centroid": 64.84560143626571, "knn": 75.21, "dtenp": 74.48}, {"label": "wbc", "ddae": 99.74443570155464, "centroid": 99.25359358243163, "knn": 99.12, "dtenp": 99.54}, {"label": "wdbc", "ddae": 99.60642630774268, "centroid": 99.26208747067808, "knn": 99.05, "dtenp": 99.52}, {"label": "wilt", "ddae": 66.04806752448326, "centroid": 35.40873089657926, "knn": 63.66, "dtenp": 62.91}, {"label": "wine", "ddae": 99.97308612440192, "centroid": 94.24377283536124, "knn": 99.19, "dtenp": 99.44}, {"label": "wpbc", "ddae": 90.62352221534005, "centroid": 53.7131616874503, "knn": 63.67, "dtenp": 83.16}, {"label": "yeast", "ddae": 46.74967631079004, "centroid": 42.38856419130133, "knn": 44.74, "dtenp": 44.58}, {"label": "yelp", "ddae": 68.75768421052632, "centroid": 59.16172631578947, "knn": 68.07, "dtenp": 68.66}, {"label": "MNIST-C", "ddae": 87.08735157894736, "centroid": 78.34827236842105, "knn": 84.11, "dtenp": 84.74}, {"label": "FashionMNIST", "ddae": 91.51732275132277, "centroid": 87.6000634920635, "knn": 89.87, "dtenp": 90.14}, {"label": "CIFAR10", "ddae": 69.51642433460077, "centroid": 67.41720152091254, "knn": 67.53, "dtenp": 67.82}, {"label": "SVHN", "ddae": 63.08984949112302, "centroid": 60.789016643029655, "knn": 61.69, "dtenp": 62.13}, {"label": "MVTec-AD", "ddae": 93.88812760747405, "centroid": 76.15996128880411, "knn": 81.51, "dtenp": 89.66}, {"label": "20news", "ddae": 67.8270399248486, "centroid": 54.594516786134974, "knn": 57.36, "dtenp": 59.97}, {"label": "agnews", "ddae": 76.34447263157894, "centroid": 56.89904210526315, "knn": 67.05, "dtenp": 67.98}]}, "alpha_bar": {"linear, T=50": [[0.0, 0.9999], [0.0204, 0.9994], [0.0408, 0.9985], [0.0612, 0.9972], [0.0816, 0.9954], [0.102, 0.9933], [0.1224, 0.9908], [0.1429, 0.9879], [0.1633, 0.9846], [0.1837, 0.9809], [0.2041, 0.9768], [0.2245, 0.9723], [0.2449, 0.9675], [0.2653, 0.9623], [0.2857, 0.9567], [0.3061, 0.9508], [0.3265, 0.9445], [0.3469, 0.9379], [0.3673, 0.931], [0.3878, 0.9237], [0.4082, 0.9161], [0.4286, 0.9082], [0.449, 0.9], [0.4694, 0.8915], [0.4898, 0.8827], [0.5102, 0.8737], [0.5306, 0.8643], [0.551, 0.8548], [0.5714, 0.845], [0.5918, 0.8349], [0.6122, 0.8247], [0.6327, 0.8142], [0.6531, 0.8036], [0.6735, 0.7927], [0.6939, 0.7817], [0.7143, 0.7705], [0.7347, 0.7592], [0.7551, 0.7477], [0.7755, 0.7361], [0.7959, 0.7243], [0.8163, 0.7125], [0.8367, 0.7006], [0.8571, 0.6885], [0.8776, 0.6764], [0.898, 0.6643], [0.9184, 0.6521], [0.9388, 0.6398], [0.9592, 0.6276], [0.9796, 0.6153], [1.0, 0.603]], "linear, T=1000": [[0.0, 0.9999], [0.008, 0.9984], [0.016, 0.9956], [0.025, 0.991], [0.033, 0.9855], [0.041, 0.9789], [0.0501, 0.97], [0.0581, 0.9608], [0.0671, 0.9491], [0.0751, 0.9376], [0.0831, 0.9251], [0.0921, 0.9098], [0.1001, 0.8951], [0.1091, 0.8776], [0.1171, 0.8612], [0.1251, 0.844], [0.1341, 0.8238], [0.1421, 0.8051], [0.1512, 0.7834], [0.1592, 0.7636], [0.1672, 0.7434], [0.1762, 0.7201], [0.1842, 0.6991], [0.1932, 0.6751], [0.2012, 0.6537], [0.2092, 0.632], [0.2182, 0.6077], [0.2262, 0.586], [0.2352, 0.5616], [0.2432, 0.5401], [0.2513, 0.5188], [0.2603, 0.495], [0.2683, 0.4741], [0.2773, 0.451], [0.2853, 0.4308], [0.2933, 0.411], [0.3023, 0.3892], [0.3103, 0.3703], [0.3193, 0.3496], [0.3273, 0.3317], [0.3353, 0.3143], [0.3443, 0.2954], [0.3524, 0.2792], [0.3604, 0.2635], [0.3694, 0.2465], [0.3774, 0.232], [0.3864, 0.2164], [0.3944, 0.2032], [0.4024, 0.1904], [0.4114, 0.1768], [0.4194, 0.1653], [0.4284, 0.153], [0.4364, 0.1427], [0.4444, 0.1329], [0.4535, 0.1224], [0.4615, 0.1137], [0.4705, 0.1044], [0.4785, 0.0967], [0.4865, 0.0895], [0.4955, 0.0818], [0.5035, 0.0755], [0.5125, 0.0688], [0.5205, 0.0633], [0.5285, 0.0581], [0.5375, 0.0528], [0.5455, 0.0483], [0.5546, 0.0437], [0.5626, 0.04], [0.5706, 0.0365], [0.5796, 0.0328], [0.5876, 0.0299], [0.5966, 0.0268], [0.6046, 0.0244], [0.6126, 0.0221], [0.6216, 0.0197], [0.6296, 0.0178], [0.6386, 0.0159], [0.6466, 0.0143], [0.6547, 0.0129], [0.6637, 0.0114], [0.6717, 0.0103], [0.6797, 0.0092], [0.6887, 0.0081], [0.6967, 0.0073], [0.7057, 0.0064], [0.7137, 0.0057], [0.7217, 0.0051], [0.7307, 0.0045], [0.7387, 0.004], [0.7477, 0.0035], [0.7558, 0.0031], [0.7638, 0.0027], [0.7728, 0.0024], [0.7808, 0.0021], [0.7898, 0.0018], [0.7978, 0.0016], [0.8058, 0.0014], [0.8148, 0.0012], [0.8228, 0.0011], [0.8318, 0.0009], [0.8398, 0.0008], [0.8478, 0.0007], [0.8569, 0.0006], [0.8649, 0.0005], [0.8739, 0.0004], [0.8819, 0.0004], [0.8899, 0.0003], [0.8989, 0.0003], [0.9069, 0.0002], [0.9159, 0.0002], [0.9239, 0.0002], [0.9319, 0.0002], [0.9409, 0.0001], [0.9489, 0.0001], [0.958, 0.0001], [0.966, 0.0001], [0.974, 0.0001], [0.983, 0.0001], [0.991, 0.0], [1.0, 0.0]], "cosine 修正版, T=100": [[0.0, 0.9994], [0.0101, 0.9983], [0.0202, 0.9967], [0.0303, 0.9946], [0.0404, 0.992], [0.0505, 0.989], [0.0606, 0.9855], [0.0707, 0.9815], [0.0808, 0.977], [0.0909, 0.9721], [0.101, 0.9667], [0.1111, 0.9609], [0.1212, 0.9546], [0.1313, 0.9479], [0.1414, 0.9407], [0.1515, 0.9332], [0.1616, 0.9252], [0.1717, 0.9167], [0.1818, 0.9079], [0.1919, 0.8987], [0.202, 0.8891], [0.2121, 0.8791], [0.2222, 0.8688], [0.2323, 0.8581], [0.2424, 0.847], [0.2525, 0.8356], [0.2626, 0.8239], [0.2727, 0.8119], [0.2828, 0.7995], [0.2929, 0.7869], [0.303, 0.774], [0.3131, 0.7608], [0.3232, 0.7474], [0.3333, 0.7337], [0.3434, 0.7199], [0.3535, 0.7058], [0.3636, 0.6914], [0.3737, 0.677], [0.3838, 0.6623], [0.3939, 0.6475], [0.404, 0.6325], [0.4141, 0.6174], [0.4242, 0.6022], [0.4343, 0.5869], [0.4444, 0.5715], [0.4545, 0.5561], [0.4646, 0.5406], [0.4747, 0.525], [0.4848, 0.5094], [0.4949, 0.4938], [0.5051, 0.4783], [0.5152, 0.4627], [0.5253, 0.4472], [0.5354, 0.4317], [0.5455, 0.4163], [0.5556, 0.401], [0.5657, 0.3858], [0.5758, 0.3706], [0.5859, 0.3557], [0.596, 0.3408], [0.6061, 0.3261], [0.6162, 0.3116], [0.6263, 0.2972], [0.6364, 0.2831], [0.6465, 0.2692], [0.6566, 0.2555], [0.6667, 0.242], [0.6768, 0.2288], [0.6869, 0.2158], [0.697, 0.2031], [0.7071, 0.1907], [0.7172, 0.1786], [0.7273, 0.1669], [0.7374, 0.1554], [0.7475, 0.1443], [0.7576, 0.1335], [0.7677, 0.1231], [0.7778, 0.113], [0.7879, 0.1033], [0.798, 0.094], [0.8081, 0.0851], [0.8182, 0.0766], [0.8283, 0.0686], [0.8384, 0.0609], [0.8485, 0.0537], [0.8586, 0.0469], [0.8687, 0.0405], [0.8788, 0.0346], [0.8889, 0.0291], [0.899, 0.0241], [0.9091, 0.0195], [0.9192, 0.0155], [0.9293, 0.0119], [0.9394, 0.0087], [0.9495, 0.0061], [0.9596, 0.0039], [0.9697, 0.0022], [0.9798, 0.001], [0.9899, 0.0002], [1.0, 0.0]], "cosine 官方版, T=100": [[0.0, 0.0], [0.0101, 0.0], [0.0202, 0.0], [0.0303, 0.0], [0.0404, 0.0], [0.0505, 0.0], [0.0606, 0.0], [0.0707, 0.0], [0.0808, 0.0], [0.0909, 0.0], [0.101, 0.0], [0.1111, 0.0], [0.1212, 0.0], [0.1313, 0.0], [0.1414, 0.0], [0.1515, 0.0], [0.1616, 0.0], [0.1717, 0.0], [0.1818, 0.0], [0.1919, 0.0], [0.202, 0.0], [0.2121, 0.0], [0.2222, 0.0], [0.2323, 0.0], [0.2424, 0.0], [0.2525, 0.0], [0.2626, 0.0], [0.2727, 0.0], [0.2828, 0.0], [0.2929, 0.0], [0.303, 0.0], [0.3131, 0.0], [0.3232, 0.0], [0.3333, 0.0], [0.3434, 0.0], [0.3535, 0.0], [0.3636, 0.0], [0.3737, 0.0], [0.3838, 0.0], [0.3939, 0.0], [0.404, 0.0], [0.4141, 0.0], [0.4242, 0.0], [0.4343, 0.0], [0.4444, 0.0], [0.4545, 0.0], [0.4646, 0.0], [0.4747, 0.0], [0.4848, 0.0], [0.4949, 0.0], [0.5051, 0.0], [0.5152, 0.0], [0.5253, 0.0], [0.5354, 0.0], [0.5455, 0.0], [0.5556, 0.0], [0.5657, 0.0], [0.5758, 0.0], [0.5859, 0.0], [0.596, 0.0], [0.6061, 0.0], [0.6162, 0.0], [0.6263, 0.0], [0.6364, 0.0], [0.6465, 0.0], [0.6566, 0.0], [0.6667, 0.0], [0.6768, 0.0], [0.6869, 0.0], [0.697, 0.0], [0.7071, 0.0], [0.7172, 0.0], [0.7273, 0.0], [0.7374, 0.0], [0.7475, 0.0], [0.7576, 0.0], [0.7677, 0.0], [0.7778, 0.0], [0.7879, 0.0], [0.798, 0.0], [0.8081, 0.0], [0.8182, 0.0], [0.8283, 0.0], [0.8384, 0.0], [0.8485, 0.0], [0.8586, 0.0], [0.8687, 0.0], [0.8788, 0.0], [0.8889, 0.0], [0.899, 0.0], [0.9091, 0.0], [0.9192, 0.0], [0.9293, 0.0], [0.9394, 0.0], [0.9495, 0.0], [0.9596, 0.0], [0.9697, 0.0], [0.9798, 0.0], [0.9899, 0.0], [1.0, 0.0]]}, "pure_noise_from_t": 673, "knn_validation": {"semi": {"ours_roc": 80.88280003137471, "ours_ap": 56.340234094880145, "dte_roc": 80.85578947368418, "dte_ap": 56.207719298245614, "median_abs_diff_roc": 0.004135248354288024, "exact_2dp": 35, "n": 57}, "unsup": {"ours_roc": 66.65107685592923, "ours_ap": 24.0717642441444, "dte_roc": 72.81315789473685, "dte_ap": 30.770350877192985, "median_abs_diff_roc": 4.475411518801337, "exact_2dp": 0, "n": 57}}, "official_check": {"off_ap": [79.47988000000001, 0.4347671533131291], "off_roc": [87.63807999999999, 0.1904650036095866], "re_ap": [79.43289999999999, 0.37672694090017], "re_roc": [87.64298, 0.1515362847637498], "n": 5}, "corr": {"semi_centroid": 0.5878162573624329, "semi_knn": 0.8364193433637103, "unsup_centroid": 0.9523191233458925, "unsup_knn": 0.6568162392257455, "semi_centroid_min": 0.0992190651547116, "semi_knn_min": 0.4785403899937943, "unsup_centroid_min": 0.8315611264485321, "unsup_knn_min": 0.0931948157359683}, "trim": {"T50_official_ap_base": 26.079420698632866, "T50_official_ap_trim": 34.193260083418735, "T50_official_ap_gain": 8.11383938478587, "T50_official_roc_base": 71.82984408141115, "T50_official_roc_trim": 74.28988859367709, "T50_official_roc_gain": 2.460044512265938, "T50_featnorm_ap_base": 28.261071462458005, "T50_featnorm_ap_trim": 33.47439522252666, "T50_featnorm_ap_gain": 5.213323760068654, "T50_featnorm_roc_base": 73.78242018241018, "T50_featnorm_roc_trim": 74.57925000399891, "T50_featnorm_roc_gain": 0.7968298215887302, "T1000_official_ap_base": 33.85562701209851, "T1000_official_ap_trim": 34.38245046229439, "T1000_official_ap_gain": 0.5268234501958844, "T1000_official_roc_base": 74.57405312455981, "T1000_official_roc_trim": 74.92789591927173, "T1000_official_roc_gain": 0.35384279471192315, "T1000_featnorm_ap_base": 33.45824457760342, "T1000_featnorm_ap_trim": 34.54797454851464, "T1000_featnorm_ap_gain": 1.0897299709112147, "T1000_featnorm_roc_base": 75.3522441175152, "T1000_featnorm_roc_trim": 75.37429071655644, "T1000_featnorm_roc_gain": 0.022046599041246395}, "multiT": {"semi": {"5": {"ap": 56.691758191236964, "roc": 81.15039489813518, "n": 57}, "20": {"ap": 59.95321562354461, "roc": 82.76876878187821, "n": 57}, "50": {"ap": 59.767423118307754, "roc": 82.64487258170205, "n": 57}, "100": {"ap": 58.78652527643486, "roc": 82.19318120858792, "n": 57}, "300": {"ap": 55.28354575310154, "roc": 80.79199609618587, "n": 57}, "1000": {"ap": 51.48797709260087, "roc": 78.12044461462114, "n": 57}, "5_20": {"ap": 59.19419647668453, "roc": 82.59381616254458, "n": 57}, "5_50": {"ap": 59.0087388677622, "roc": 82.54737720638359, "n": 57}, "5_100": {"ap": 58.66666289643546, "roc": 82.40020428365206, "n": 57}, "5_300": {"ap": 57.39362735667095, "roc": 81.95148385634441, "n": 57}, "5_1000": {"ap": 56.00677056816604, "roc": 80.98953551970781, "n": 57}, "20_50": {"ap": 60.26107468146248, "roc": 82.95064414375663, "n": 57}, "20_100": {"ap": 60.07624094255548, "roc": 82.85123269071237, "n": 57}, "20_300": {"ap": 58.87342990299129, "roc": 82.52017440138353, "n": 57}, "20_1000": {"ap": 57.41225827514872, "roc": 81.63245684159023, "n": 57}, "50_100": {"ap": 59.59257910377781, "roc": 82.56853835956059, "n": 57}, "50_300": {"ap": 58.38912591303467, "roc": 82.19469648506718, "n": 57}, "50_1000": {"ap": 56.98286124449449, "roc": 81.30157573841554, "n": 57}, "100_300": {"ap": 57.55199890352647, "roc": 81.74104449368696, "n": 57}, "100_1000": {"ap": 56.1971730403464, "roc": 80.85968013167582, "n": 57}, "300_1000": {"ap": 53.60684470104805, "roc": 79.65408179162, "n": 57}, "20_50_100": {"ap": 60.18983570991001, "roc": 82.87563867042648, "n": 57}, "50_300_1000": {"ap": 56.66477606538718, "roc": 81.2258336116373, "n": 57}, "5_20_50_100_300_1000": {"ap": 58.672448599337564, "roc": 82.43411357510146, "n": 57}}, "unsup": {"5": {"ap": 24.138287213271028, "roc": 68.40167269634107, "n": 57}, "20": {"ap": 25.811395672573656, "roc": 70.90597515213577, "n": 57}, "50": {"ap": 26.079420698632862, "roc": 71.82984408141115, "n": 57}, "100": {"ap": 26.521725460096498, "roc": 73.02735377807095, "n": 57}, "300": {"ap": 30.831146498683697, "roc": 75.5940686614481, "n": 57}, "1000": {"ap": 33.85562701209851, "roc": 74.57405312455981, "n": 57}, "5_20": {"ap": 25.247032548446985, "roc": 70.81268138703018, "n": 57}, "5_50": {"ap": 25.228876093300766, "roc": 71.43703338763937, "n": 57}, "5_100": {"ap": 25.469955465869, "roc": 72.23202254619666, "n": 57}, "5_300": {"ap": 27.86150207555528, "roc": 73.84235945365003, "n": 57}, "5_1000": {"ap": 29.104682523373185, "roc": 73.77084954815747, "n": 57}, "20_50": {"ap": 25.888738316904178, "roc": 71.96333132949393, "n": 57}, "20_100": {"ap": 26.197381070147916, "roc": 72.84263486754715, "n": 57}, "20_300": {"ap": 29.005245506922535, "roc": 74.77128047664462, "n": 57}, "20_1000": {"ap": 30.576619052033926, "roc": 74.87281132777736, "n": 57}, "50_100": {"ap": 26.25945525495538, "roc": 72.8012268654367, "n": 57}, "50_300": {"ap": 28.4717984691214, "roc": 74.85185972002895, "n": 57}, "50_1000": {"ap": 30.227427018548212, "roc": 75.09960898115907, "n": 57}, "100_300": {"ap": 28.172752446742827, "roc": 74.98345890325736, "n": 57}, "100_1000": {"ap": 29.51856287873174, "roc": 75.20908279938176, "n": 57}, "300_1000": {"ap": 32.36308793680472, "roc": 75.49582727793187, "n": 57}, "20_50_100": {"ap": 26.200810995827503, "roc": 72.77763470433888, "n": 57}, "50_300_1000": {"ap": 30.342076561833107, "roc": 75.57794154959196, "n": 57}, "5_20_50_100_300_1000": {"ap": 28.608391125640626, "roc": 74.8412742147875, "n": 57}}}, "trim_full": {"ap": 32.73331382970909, "base": 32.66758812958336, "gain": 0.06572570012573209, "centroid": 32.59230608416232, "note": "同 seed 比較：與 T=1000 原版相比 +0.07，與到均值距離（32.59）相比 +0.14，皆不顯著（Wilcoxon p > 0.6）。T=50 不需改 T 即可在無監督追平"}, "upsampling": {"n_up": 13, "n_other": 44, "ddae_other": 51.21, "dtenp_other": 50.39, "knn_other": 50.25, "ddae_up": 87.08, "dtenp_up": 79.94, "knn_up": 76.37, "icl_up": 90.21, "p_dtenp": 0.3524894898092342, "p_knn": 0.45406996542620537, "p_ddpm": 0.0012118033733511998, "d_dtenp": 0.81, "d_knn": 0.96, "d_ddpm": 5.96, "rank_ddae": 7.1, "rank_dtenp": 7.27}, "ablate": {"ddae": {"semi_ap": 59.448826082023984, "semi_roc": 82.17383932643051, "unsup_ap": 32.66758812958336, "unsup_roc": 73.99351161673768}, "ddaec": {"semi_ap": 47.98677662883585, "semi_roc": 76.59090001321145, "unsup_ap": 32.6555771387175, "unsup_roc": 73.077412658978}, "dae01": {"semi_ap": 57.09382270504308, "semi_roc": 80.9333837961936, "unsup_ap": 25.30073151366229, "unsup_roc": 68.75314218837704}, "dae05": {"semi_ap": 58.78779677789811, "semi_roc": 81.6844905870989, "unsup_ap": 19.899101130607413, "unsup_roc": 62.965339576621844}, "ddae_minus_dae_semi": 0.6610293041258757}, "trim_semi": {"base": 59.76742311830775, "trim": 52.452154556957886, "gain": -7.3152685613498605}, "ddaec_alpha": {"ddae_ap": 59.76742311830775, "ddae_roc": 82.64487258170203, "a05_ap": 47.840571704038126, "a05_roc": 77.16980210662194, "a01_ap": 51.737659814596576, "a01_roc": 79.53687475780444, "a001_ap": 56.61592061561759, "a001_roc": 81.68692597246702}, "centroid_all": {"semi_ap": {"n_datasets": 57, "mean": 47.25927230302903, "std": 0.9421909974211123, "std_of_mean": 0.19594561486647502, "n_seeds": 5}, "semi_roc": {"n_datasets": 57, "mean": 74.3646070026512, "std": 0.41499873446842966, "std_of_mean": 0.12680239231596996, "n_seeds": 5}, "unsup_ap": {"n_datasets": 57, "mean": 32.704256639164925, "std": 0.500380930781535, "std_of_mean": 0.09136457116878849, "n_seeds": 5}, "unsup_roc": {"n_datasets": 57, "mean": 71.90500007389302, "std": 0.4883873000031389, "std_of_mean": 0.07248379922506168, "n_seeds": 5}}};
+(function () {
+  const get = (p) => p.split(".").reduce((o, k) => (o == null ? undefined : o[k]), D);
+  document.querySelectorAll("[data-k]").forEach((el) => {
+    const v = get(el.dataset.k);
+    if (v == null) { if (!el.textContent.trim()) el.textContent = "–"; return; }
+    const f = el.dataset.f || "1";
+    el.textContent = typeof v === "number" ? v.toFixed(+f) : v;
+  });
+  const $ = (id) => document.getElementById(id);
+  const has = (id) => !!$(id);
+
+  // 1) leaderboards
+  if (has("lb-semi") && D.board.semi_PR.length) Viz.hbar($("lb-semi"), D.board.semi_PR, { title: "半監督：57 資料集平均 AP", metric: "AP" });
+  if (has("lb-unsup") && D.board.unsup_PR.length) Viz.hbar($("lb-unsup"), D.board.unsup_PR, { title: "無監督：57 資料集平均 AP", metric: "AP" });
+
+  // 2) per-dataset scatters
+  if (has("sc-unsup") && D.scatter.unsup_PR)
+    Viz.scatter($("sc-unsup"), D.scatter.unsup_PR.map((r) => ({ label: r.label, x: r.centroid, y: r.ddae })),
+      { title: "無監督：每個資料集的 AP", xlabel: "到均值距離 ‖x−μ‖²（零訓練）", ylabel: "DDAE（T=1000）", xname: "到均值距離", yname: "DDAE" });
+  if (has("sc-semi") && D.scatter.semi_PR)
+    Viz.scatter($("sc-semi"), D.scatter.semi_PR.map((r) => ({ label: r.label, x: r.knn, y: r.ddae })),
+      { title: "半監督：每個資料集的 AP", xlabel: "kNN（k=5）", ylabel: "DDAE（T=50）", xname: "kNN", yname: "DDAE" });
+
+  // 3) alpha_bar schedules (bug illustration)
+  if (has("ab-chart") && D.alpha_bar) {
+    const cols = ["--series-1", "--series-3", "--bar-strong", "--series-2"];
+    const names = Object.keys(D.alpha_bar);
+    Viz.lines($("ab-chart"), names.map((n, i) => ({ name: n, color: cols[i], points: D.alpha_bar[n], markers: false,
+      dash: i === 3 ? "" : "" })), { title: "訊號保留比例 ᾱₜ", xlabel: "t / T", ymin: -0.02, ymax: 1.02, xname: "t/T", yname: "ᾱₜ",
+      xticks: [0, 0.25, 0.5, 0.75, 1] });
+  }
+
+  // 4) per-step curves
+  function perStep(id, ps, title, shadeFrom, refY, refLab) {
+    if (!has(id) || !ps) return;
+    const t = ps.t;
+    const series = [
+      { name: "單一步驟 t 的 AP", color: "--series-1", points: t.map((x, i) => [x, ps.step[i]]), markers: false },
+      { name: "累積 Σ₁..ₜ 的 AP", color: "--series-3", points: t.map((x, i) => [x, ps.cum[i]]), markers: false },
+    ];
+    const o = { title, xlabel: "擴散步驟 t", ylabel: "AP（%）", xname: "t", yname: "AP" };
+    if (shadeFrom != null) o.band = [shadeFrom, t[t.length - 1], "ᾱₜ < 0.01：輸入近乎純雜訊"];
+    if (refY != null) o.refs = [{ y: refY, label: refLab, color: "--series-2" }];
+    Viz.lines($(id), series, o);
+  }
+  perStep("ps-unsup", D.summary.per_step_unsup, "無監督（T=1000，seed 0）", D.pure_noise_from_t,
+    D.centroid_all ? D.centroid_all.unsup_ap.mean : null, "到均值距離");
+  perStep("ps-semi", D.summary.per_step_semi, "半監督（T=50，seed 0）", null,
+    D.centroid_all ? D.centroid_all.semi_ap.mean : null, "到均值距離");
+
+  // 5) schedulers (lite protocol)
+  function sched(id, st, title) {
+    const sd = D.summary.schedulers_lite && D.summary.schedulers_lite[st];
+    if (!has(id) || !sd) return;
+    const order = [["linear", "linear"], ["quadratic", "quad."], ["sigmoid", "sigm."], ["exponential", "exp."],
+      ["cosine-official", "cosine", "官方版"], ["cosine-fixed", "cosine", "修正版"]];
+    const cats = order.filter((o) => sd[o[0]]).map((o) => ({ label: o[1], sub: o[2] || "", value: sd[o[0]].official_ap.mean,
+      kind: o[0] === "cosine-official" ? "bug" : o[0] === "cosine-fixed" ? "fix" : "base",
+      note: o[0] === "cosine-official" ? "ᾱₜ ≡ 0，輸入全為雜訊" : "" }));
+    const cen = sd.linear && sd.linear.centroid_ap ? sd.linear.centroid_ap.mean : null;
+    Viz.vbars($(id), cats, { title, metric: "AP", refs: cen ? [{ y: cen, label: "到均值距離", color: "--ink-3" }] : [] });
+  }
+  sched("sch-semi", "semi", "半監督（T=100）");
+  sched("sch-unsup", "unsup", "無監督（T=100）");
+
+  // 6) T sweep (lite protocol)
+  function sweep(id, st, title) {
+    const sw = D.summary.sweepT_lite && D.summary.sweepT_lite[st];
+    if (!has(id) || !sw || !sw.official) return;
+    const Ts = Object.keys(sw.official.ap).map(Number).sort((a, b) => a - b);
+    const ser = [{ name: "官方評分 Σ‖e‖", color: "--series-1", points: Ts.map((T) => [T, sw.official.ap[T].mean]) }];
+    if (sw.featnorm) ser.push({ name: "特徵正規化評分", color: "--series-3", points: Ts.filter((T) => sw.featnorm.ap[T]).map((T) => [T, sw.featnorm.ap[T].mean]) });
+    const cen = sw.centroid ? sw.centroid.ap[Ts[0]].mean : null;
+    Viz.lines($(id), ser, { title, logx: true, xticks: [5, 10, 20, 50, 100, 300, 1000], xlabel: "擴散步數 T（對數軸）",
+      ylabel: "AP（%）", xname: "T", yname: "AP", refs: cen ? [{ y: cen, label: "到均值距離", color: "--ink-3" }] : [] });
+  }
+  sweep("sw-semi", "semi", "半監督");
+  sweep("sw-unsup", "unsup", "無監督");
+
+  // 7) improvement variants
+  function variants(id, st, title, paperRef) {
+    const v = D.summary.variants && D.summary.variants[st];
+    if (!has(id) || !v) return;
+    const spec = [["official_ap", "DDAE 官方評分 Σ‖e‖", "ours"], ["paper_ap", "論文 Eq.6 Σ‖e‖²", "base"],
+      ["stepnorm_ap", "逐步驟正規化", "base"], ["featnorm_ap", "逐特徵正規化", "base"],
+      ["knn_ap", "kNN（k=5）", "base"], ["ens_rank_ap", "DDAE + kNN 排名集成", "ens"], ["ens_feat_rank_ap", "特徵正規化 + kNN 集成", "ens"],
+      ["centroid_ap", "到均值距離（零訓練）", "base"]];
+    const rows = spec.filter((s) => v[s[0]]).map((s) => ({ label: s[1], mean: v[s[0]].mean, std: v[s[0]].std, kind: s[2],
+      note: `${v[s[0]].n_seeds} 個 seed × ${v[s[0]].n_datasets} 個資料集` }));
+    Viz.dots($(id), rows, { title, metric: "AP", refs: [{ x: paperRef, label: "論文 DDAE", color: "--series-2" }] });
+  }
+  variants("var-semi", "semi", "半監督（57 資料集平均 AP，±1 SD over seeds）", 61.36);
+  variants("var-unsup", "unsup", "無監督（57 資料集平均 AP，±1 SD over seeds）", 32.77);
+})();
+
+</script>
